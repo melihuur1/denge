@@ -1,5 +1,7 @@
 # Denge
 
+[![CI](https://github.com/melihuur1/denge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/melihuur1/denge/actions/workflows/ci.yml)
+
 **Two phones, one ball.** Denge (Turkish for *balance*) is a cooperative, real-time maze game
 for two Android phones. Both players steer the **same** ball through a maze, but each one
 controls **only one axis** by tilting their phone: the host moves it left and right, the guest
@@ -9,9 +11,9 @@ The project consists of a Flutter Android app and a server-authoritative Node.js
 server that talk over a versioned WebSocket protocol.
 
 > **Project status:** a working prototype. Everything described below is implemented and covered by
-> automated tests. The game has been played on one physical Android phone against a scripted
-> second player. It has **not** yet been tested with two physical phones, deployed to a real
-> server, run on GitHub Actions, or signed with a production key. See
+> automated tests; all 821 tests pass on GitHub Actions. The game has been played on one physical
+> Android phone against a scripted second player. It has **not** yet been tested with two
+> physical phones, deployed to a real server, or signed with a production key. See
 > [Status and limitations](#status-and-limitations).
 
 ## Screenshots
@@ -68,7 +70,8 @@ Three levels ship with the server: *İlk Denge* (easy, 3 walls, no holes), *Hass
 - Multi-stage Docker image: non-root user, health check, graceful shutdown.
 - A local Compose file and a production Compose file with Caddy for HTTPS/WSS. The production
   setup has only been verified locally.
-- A GitHub Actions workflow for the mobile and backend test suites. It has not been run yet.
+- A GitHub Actions workflow that analyzes, tests and builds the mobile app and the backend on every
+  push to `main` and on pull requests.
 
 ## Tech stack
 
@@ -339,8 +342,8 @@ cd server && npm ci && npm run typecheck && npm test
 cd mobile && flutter pub get --enforce-lockfile && flutter analyze && flutter test
 ```
 
-There are currently **821 automated tests**, and all of them pass on Windows and in Linux
-containers.
+There are currently **821 automated tests**. All of them pass on GitHub Actions (Ubuntu), on
+Windows and in Linux containers.
 
 | Suite | Area | Tests |
 | --- | --- | ---: |
@@ -361,9 +364,13 @@ containers.
 - Flutter 3.50.1: `pub get --enforce-lockfile`, `analyze`, `test`.
 - Node.js 26.13.0: `npm ci`, `typecheck`, `test`, `build`.
 
-All actions are pinned to commit SHAs. The workflow has **not yet been run on GitHub**. Its
-steps were reproduced locally in clean `ubuntu:24.04` and `node:26.13.0` containers, using only
-the files that would be committed.
+All actions are pinned to commit SHAs. The workflow runs on every push to `main`, on pull
+requests and on demand; the badge at the top shows the latest result on `main`.
+
+The [first run](https://github.com/melihuur1/denge/actions/runs/49246864956), on the initial
+commit, passed **821/821** tests:
+- Mobile (Flutter): 382 passed, none skipped. `flutter analyze` reported no issues.
+- Backend (Node.js): 439 passed, none skipped. `npm ci`, typecheck and build succeeded.
 
 ## Physical device testing
 
@@ -402,7 +409,6 @@ phone**. An earlier session on the same phone, with the previous UI, measured 30
   a bot.
 - **Deployment to a real Linux server.** The production stack (domain, Let's Encrypt) has only
   been verified locally.
-- **A GitHub Actions run.** The workflow exists but has never run on GitHub.
 - **A production-signed APK.** The release build is signed with the debug key; there is no upload
   key and no Play Store listing.
 
