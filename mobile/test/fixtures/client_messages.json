@@ -1,0 +1,22 @@
+{
+  "_source": {
+    "description": "Flutter ClientRequest.encode çıktısının birebir beklenen metinleri. Her metin sunucunun derlenmiş doğrulayıcısıyla (server/dist/src/network/messageValidator.js, parseClientMessage) ayrıca sınanır.",
+    "validatedBy": "Aşama 3.3A betiği (proje dışı, scratchpad/a33a/validate_client_messages.mjs)"
+  },
+  "messages": {
+    "create_room": "{\"v\":1,\"type\":\"create_room\",\"requestId\":\"r1\",\"payload\":{}}",
+    "create_room_level": "{\"v\":1,\"type\":\"create_room\",\"requestId\":\"r2\",\"payload\":{\"levelId\":\"level-02\"}}",
+    "join_room": "{\"v\":1,\"type\":\"join_room\",\"requestId\":\"r3\",\"payload\":{\"roomCode\":\"ABC234\"}}",
+    "leave_room": "{\"v\":1,\"type\":\"leave_room\",\"requestId\":\"r4\",\"payload\":{\"roomCode\":\"ABC234\"}}",
+    "select_level": "{\"v\":1,\"type\":\"select_level\",\"requestId\":\"r5\",\"payload\":{\"roomCode\":\"ABC234\",\"levelId\":\"level-03\"}}",
+    "list_levels": "{\"v\":1,\"type\":\"list_levels\",\"requestId\":\"r6\",\"payload\":{}}",
+    "set_ready_true": "{\"v\":1,\"type\":\"set_ready\",\"requestId\":\"r7\",\"payload\":{\"roomCode\":\"ABC234\",\"ready\":true}}",
+    "set_ready_false": "{\"v\":1,\"type\":\"set_ready\",\"requestId\":\"r8\",\"payload\":{\"roomCode\":\"ABC234\",\"ready\":false}}",
+    "start_game": "{\"v\":1,\"type\":\"start_game\",\"requestId\":\"r9\",\"payload\":{\"roomCode\":\"ABC234\"}}",
+    "return_to_lobby": "{\"v\":1,\"type\":\"return_to_lobby\",\"requestId\":\"r10\",\"payload\":{\"roomCode\":\"ABC234\"}}",
+    "input_value": "{\"v\":1,\"type\":\"input\",\"requestId\":\"i1\",\"payload\":{\"roomCode\":\"ABC234\",\"roundId\":\"5b7d142b-4328-4ca2-a383-7a53a254d89e\",\"seq\":42,\"value\":0.5}}",
+    "input_negative": "{\"v\":1,\"type\":\"input\",\"requestId\":\"i2\",\"payload\":{\"roomCode\":\"ABC234\",\"roundId\":\"5b7d142b-4328-4ca2-a383-7a53a254d89e\",\"seq\":43,\"value\":-1.0}}",
+    "input_zero": "{\"v\":1,\"type\":\"input\",\"requestId\":\"i3\",\"payload\":{\"roomCode\":\"ABC234\",\"roundId\":\"5b7d142b-4328-4ca2-a383-7a53a254d89e\",\"seq\":44,\"value\":0.0}}",
+    "input_null": "{\"v\":1,\"type\":\"input\",\"requestId\":\"i4\",\"payload\":{\"roomCode\":\"ABC234\",\"roundId\":\"5b7d142b-4328-4ca2-a383-7a53a254d89e\",\"seq\":0,\"value\":null}}"
+  }
+}

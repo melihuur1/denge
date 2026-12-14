@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aşama 5.0: açılış ekranı (Android 11 ve öncesi): Denge laciverti üzerinde
+     ortada logo işareti (192 dp tuvalde ~96 dp işaret, ana menüdeki logo boyutu).
+     Android 12+ sistem açılış ekranı values-v31/styles.xml'dedir. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/denge_background" />
+    <item
+        android:width="192dp"
+        android:height="192dp"
+        android:gravity="center"
+        android:drawable="@drawable/ic_launcher_foreground" />
+</layer-list>

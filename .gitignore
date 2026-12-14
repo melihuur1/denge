@@ -1,0 +1,52 @@
+# Denge — depo geneli yok sayma kuralları (Aşama 7.0).
+# Alt klasörlerin kendi kuralları da geçerlidir: mobile/.gitignore,
+# mobile/android/.gitignore, server/.gitignore.
+# Kilit dosyaları (mobile/pubspec.lock, server/package-lock.json) bilerek depoda
+# tutulur; aşağıdaki hiçbir kural onları kapsamaz.
+
+# İşletim sistemi ve editör dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+*.iml
+
+# Bağımlılıklar, derleme çıktıları, geçici dosyalar (alt klasör kurallarına ek güvence)
+node_modules/
+.dart_tool/
+build/
+dist/
+coverage/
+*.log
+*.tmp
+*.apk
+*.aab
+
+# Ortam dosyaları (örnekler hariç)
+.env
+.env.*
+!.env.example
+
+# İmzalama anahtarları ve sertifikalar
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+*.p8
+*.mobileprovision
+
+# Yerel SDK yolları
+local.properties
+
+# Claude Code yerel ayarları
+.claude/settings.local.json
+
+# Yerel denetim çalışma klasörü (Aşama 7.0)
+/.yerel-denetim/

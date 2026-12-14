@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "level-01",
+  "name": "İlk Denge",
+  "description": "Geniş koridorlarda sağa, aşağı, sola ve yeniden aşağı dönerek hedefe ulaş. Delik yok; X ve Y eğimini birlikte kullanmayı öğret.",
+  "difficulty": "easy",
+  "fieldSize": 320,
+  "spawn": { "x": 40, "y": 34 },
+  "walls": [
+    { "x": 0, "y": 68, "width": 240, "height": 16 },
+    { "x": 80, "y": 152, "width": 240, "height": 16 },
+    { "x": 0, "y": 236, "width": 240, "height": 16 }
+  ],
+  "holes": [],
+  "goal": { "x": 64, "y": 286, "radius": 32 }
+}

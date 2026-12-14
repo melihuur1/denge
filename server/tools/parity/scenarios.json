@@ -1,0 +1,19 @@
+[
+  { "name": "right60", "label": "60 adım sağ (tam girdi, duvara ulaşır)", "segments": [{ "steps": 60, "x": 1, "y": 0 }] },
+  { "name": "left60", "label": "60 adım sol (tam girdi, duvara ulaşır)", "segments": [{ "steps": 60, "x": -1, "y": 0 }] },
+  { "name": "up60", "label": "60 adım yukarı (tam girdi, duvara ulaşır)", "segments": [{ "steps": 60, "x": 0, "y": -1 }] },
+  { "name": "down60", "label": "60 adım aşağı (tam girdi, duvara ulaşır)", "segments": [{ "steps": 60, "x": 0, "y": 1 }] },
+  { "name": "right60Half", "label": "60 adım sağ (0.5)", "segments": [{ "steps": 60, "x": 0.5, "y": 0 }] },
+  { "name": "left60Half", "label": "60 adım sol (−0.5)", "segments": [{ "steps": 60, "x": -0.5, "y": 0 }] },
+  { "name": "up60Half", "label": "60 adım yukarı (−0.5)", "segments": [{ "steps": 60, "x": 0, "y": -0.5 }] },
+  { "name": "down60Half", "label": "60 adım aşağı (0.5)", "segments": [{ "steps": 60, "x": 0, "y": 0.5 }] },
+  { "name": "diagonal120", "label": "120 adım çapraz (1, 1), köşeye ulaşır", "segments": [{ "steps": 120, "x": 1, "y": 1 }] },
+  { "name": "diagonal40", "label": "40 adım çapraz (1, 1)", "segments": [{ "steps": 40, "x": 1, "y": 1 }] },
+  { "name": "partialDiagonal120", "label": "120 adım kısmi çapraz (0.45, −0.3)", "segments": [{ "steps": 120, "x": 0.45, "y": -0.3 }] },
+  { "name": "neutralAfterMove", "label": "30 sağ + 120 nötr", "segments": [{ "steps": 30, "x": 1, "y": 0 }, { "steps": 120, "x": 0, "y": 0 }] },
+  { "name": "wallHit", "label": "180 adım sağ (duvara çarpma)", "segments": [{ "steps": 180, "x": 1, "y": 0 }] },
+  { "name": "wallSlide", "label": "120 sağ + 60 sağ-yukarı (duvar boyunca)", "segments": [{ "steps": 120, "x": 1, "y": 0 }, { "steps": 60, "x": 1, "y": -1 }] },
+  { "name": "invalidAfterMove", "label": "30 çapraz + 10 geçersiz + 30 nötr", "segments": [{ "steps": 30, "x": 1, "y": 1 }, { "steps": 10, "invalid": true }, { "steps": 30, "x": 0, "y": 0 }] },
+  { "name": "outOfRange", "label": "60 adım aralık dışı girdi (5, −3)", "segments": [{ "steps": 60, "x": 5, "y": -3 }] },
+  { "name": "mixedLcg3000", "label": "3000 adım sözde rastgele girdi (−2…+2)", "segments": [{ "steps": 3000, "lcgSeed": 20261125 }] }
+]

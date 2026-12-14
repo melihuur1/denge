@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Aşama 5.0: Denge her zaman koyu temadadır; açık/koyu sistem moduna göre
+         ayrı stil yoktur (values-night kaldırıldı: Android 12+'da values-v31'i
+         gölgelerdi). -->
+
+    <!-- Süreç başlarken (Flutter'ın ilk karesine kadar) pencereye uygulanan tema:
+         lacivert zemin ve ortada logo (drawable/launch_background.xml).
+         Android 12+ için values-v31/styles.xml. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
+    <!-- Flutter arayüzünün arkasındaki pencere zemini: Flutter başlarken beyaz
+         bir an görünmesin diye uygulama zemini (DengeColors.background). -->
+    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/denge_background</item>
+    </style>
+</resources>

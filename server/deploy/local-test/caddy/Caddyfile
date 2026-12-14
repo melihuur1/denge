@@ -1,0 +1,17 @@
+# Denge — YEREL TEST Caddyfile'ı (Aşama 6.2). Üretimde kullanılmaz.
+#
+# Üretimden tek fark: sertifikalar ACME yerine Caddy'nin yerel (internal) CA'sından gelir.
+# Kök sertifika hiçbir sistem deposuna kurulmaz (skip_install_trust); yalnızca test
+# istemcisine --ca ile verilir. Site kuralları üretimle aynı dosyadır.
+{
+	local_certs
+	skip_install_trust
+
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$DENGE_DOMAIN} {
+	import /etc/caddy/denge-site.caddy
+}

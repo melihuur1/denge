@@ -1,0 +1,16 @@
+# Aşama 6.2 yerel doğrulama katmanı — compose.prod.yaml'ın ÜZERİNE uygulanır, onu değiştirmez.
+#
+#   docker compose -p denge-localtest -f compose.prod.yaml -f deploy/local-test/compose.localtest.yaml \
+#     --env-file deploy/local-test/localtest.env up -d --build
+#
+# Farklar: Caddy portları yalnızca 127.0.0.1'de ve yüksek portlarda; ACME yerine yerel CA
+# kullanan test Caddyfile'ı. Ağlar, birimler, güvenlik ayarları ve site kuralları üretimle aynı.
+
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:${LOCALTEST_HTTP_PORT:-28480}:80"
+      - "127.0.0.1:${LOCALTEST_HTTPS_PORT:-28443}:443"
+    command: ["caddy", "run", "--config", "/etc/caddy-test/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - ./deploy/local-test/caddy:/etc/caddy-test:ro

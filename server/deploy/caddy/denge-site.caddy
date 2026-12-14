@@ -1,0 +1,29 @@
+# Denge site kuralları (Aşama 6.2) — üretim ve yerel test Caddyfile'larınca içe aktarılır.
+#
+# - Yalnızca iki yol arka uca gider: /ws (WebSocket) ve /health. Diğer her şey 404.
+# - HTTP → HTTPS yönlendirmesini Caddy otomatik yapar; arka uca yalnızca TLS'li istekler ulaşır.
+# - Arka uç (server:8080) yalnızca iç "backend" ağındadır; dışarıya yayınlanmaz.
+
+header {
+	Strict-Transport-Security "max-age=31536000"
+	X-Content-Type-Options "nosniff"
+	Referrer-Policy "no-referrer"
+	-Server
+}
+
+@denge path /ws /health
+handle @denge {
+	reverse_proxy server:8080 {
+		# Gerçek bağlantı IP'si. İstemcinin gönderdiği X-Real-IP (tek ya da çok satır)
+		# tümüyle bu değerle değiştirilir; sunucu yalnızca Caddy'nin IP'sinden gelen
+		# X-Real-IP'ye güvenir (TRUSTED_PROXIES).
+		header_up X-Real-IP {remote_host}
+
+		# Yapılandırma yeniden yüklenirken açık oyun bağlantıları hemen kesilmesin.
+		stream_close_delay 5m
+	}
+}
+
+handle {
+	respond 404
+}

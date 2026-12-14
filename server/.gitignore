@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+npm-debug.log*
+tools/parity/out/
+tools/level-preview/out/
+# Aşama 6.2: üretim ortam dosyası ve yerel test çıktıları (test kök sertifikası vb.)
+.env
+deploy/local-test/out/

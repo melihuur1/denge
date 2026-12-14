@@ -1,0 +1,33 @@
+# Denge sunucusu — yerel doğrulama ve tek makineli dağıtım tabanı (Aşama 6.0).
+#
+#   docker compose up -d --build     → ws://127.0.0.1:18080/ws, http://127.0.0.1:18080/health
+#   docker compose down
+#
+# Port yalnızca loopback'te yayınlanır (dış ağdan erişilemez). Dışarı açmak
+# bilinçli bir karar olmalıdır: önce TLS'li bir ters vekil ve hız sınırı
+# değerlendirmesi (docs/docker.md). Durum bellek içidir; PostgreSQL/Redis yoktur.
+
+name: denge
+
+services:
+  server:
+    build:
+      context: .
+      target: runtime
+    image: denge-server:local
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      # Aşama 6.1: yalnızca ters vekil arkasında; vekilin kapsayıcıdan görünen tam IP'si
+      # (ör. ana makinedeki vekil için bu ağın geçidi). Boş = X-Real-IP okunmaz. docs/docker.md
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    ports:
+      - "127.0.0.1:${DENGE_HOST_PORT:-18080}:8080"
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 10s

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "level-03",
+  "name": "Kusursuz Uyum",
+  "description": "Dış halkayı saat yönünde dolaşıp sarmalın içine gir. Köşelerdeki ve kenarlardaki beş delik, dönüşlerde ve duvara yakın geçişlerde hassas X/Y uyumu ister.",
+  "difficulty": "hard",
+  "fieldSize": 320,
+  "spawn": { "x": 36, "y": 28 },
+  "walls": [
+    { "x": 0, "y": 56, "width": 248, "height": 16 },
+    { "x": 248, "y": 56, "width": 16, "height": 208 },
+    { "x": 56, "y": 248, "width": 192, "height": 16 },
+    { "x": 56, "y": 120, "width": 16, "height": 128 },
+    { "x": 72, "y": 120, "width": 128, "height": 16 },
+    { "x": 184, "y": 136, "width": 16, "height": 64 },
+    { "x": 120, "y": 184, "width": 64, "height": 16 }
+  ],
+  "holes": [
+    { "x": 300, "y": 20, "radius": 16 },
+    { "x": 300, "y": 300, "radius": 16 },
+    { "x": 152, "y": 304, "radius": 16 },
+    { "x": 20, "y": 300, "radius": 16 },
+    { "x": 16, "y": 184, "radius": 16 }
+  ],
+  "goal": { "x": 156, "y": 160, "radius": 24 }
+}

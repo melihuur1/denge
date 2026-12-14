@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aşama 5.0: temalı simge (Android 13+) için tek renkli işaret. Sistem yalnızca
+     saydamlığı kullanır; topun çevresindeki boşluk, çubuklar topta kesilerek
+     verilir (ic_launcher_foreground.xml ile aynı geometri). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.4"
+        android:pathData="M41.66,28.7 H66.34 A12.96,12.96 0 0 1 79.3,41.66 V66.34 A12.96,12.96 0 0 1 66.34,79.3 H41.66 A12.96,12.96 0 0 1 28.7,66.34 V41.66 A12.96,12.96 0 0 1 41.66,28.7 Z" />
+    <!-- Çubuklar topun 8,1 birimlik boşluğunda kesilir (yuvarlak uç payı 3,2). -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.4"
+        android:strokeLineCap="round"
+        android:pathData="M54,38.34 L54,42.7 M54,65.3 L54,69.66 M38.34,54 L42.7,54 M65.3,54 L69.66,54" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48.33,54 A5.67,5.67 0 1 1 59.67,54 A5.67,5.67 0 1 1 48.33,54 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.4"
+        android:pathData="M64.8,39.69 A3.51,3.51 0 1 1 71.82,39.69 A3.51,3.51 0 1 1 64.8,39.69 Z" />
+</vector>

@@ -1,0 +1,19 @@
+# Denge — üretim Caddyfile'ı (Aşama 6.2).
+#
+# Alan adı ve ACME e-postası ortam değişkenlerinden gelir (compose.prod.yaml → .env):
+#   DENGE_DOMAIN  ör. oyun.example.com   (DNS A/AAAA kaydı bu sunucuyu göstermeli)
+#   ACME_EMAIL    Let's Encrypt hesabı için iletişim adresi
+# Sertifikalar ve ACME hesabı /data'da (caddy_data birimi) kalıcıdır.
+# Site kuralları denge-site.caddy dosyasındadır; yerel test aynı dosyayı içe aktarır.
+{
+	email {$ACME_EMAIL}
+
+	servers {
+		# Yalnızca TCP 443 yayınlanıyor; HTTP/3 (UDP) duyurulmasın.
+		protocols h1 h2
+	}
+}
+
+{$DENGE_DOMAIN} {
+	import denge-site.caddy
+}

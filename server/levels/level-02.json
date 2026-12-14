@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "level-02",
+  "name": "Hassas Adımlar",
+  "description": "Sol sütundan çık, köşelerdeki deliklere düşmeden dış koridoru dolaş ve cebe sağ alttan gir. Cebin ortasındaki deliğin çevresinden dönerek hedefe ulaş.",
+  "difficulty": "medium",
+  "fieldSize": 320,
+  "spawn": { "x": 32, "y": 288 },
+  "walls": [
+    { "x": 64, "y": 64, "width": 16, "height": 256 },
+    { "x": 80, "y": 64, "width": 160, "height": 16 },
+    { "x": 240, "y": 64, "width": 16, "height": 192 },
+    { "x": 80, "y": 240, "width": 104, "height": 16 }
+  ],
+  "holes": [
+    { "x": 296, "y": 24, "radius": 16 },
+    { "x": 296, "y": 296, "radius": 16 },
+    { "x": 160, "y": 160, "radius": 24 }
+  ],
+  "goal": { "x": 116, "y": 116, "radius": 28 }
+}

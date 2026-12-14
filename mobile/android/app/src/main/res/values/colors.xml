@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aşama 5.0: Denge koyu lacivert zemin (DengeColors.background). Uygulama
+     simgesinin arka planı, açılış ekranı ve Flutter'dan önceki pencere zemini. -->
+<resources>
+    <color name="denge_background">#FF0B1224</color>
+</resources>

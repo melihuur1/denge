@@ -1,0 +1,98 @@
+# Denge — sürekli entegrasyon (Aşama 7.0).
+#
+# İki bağımsız iş:
+#   mobile  — Flutter: bağımlılıklar (pubspec.lock'a sadık), flutter analyze, flutter test
+#   backend — Node.js: npm ci (package-lock.json'a sadık), typecheck, test, build
+#
+# Sürümler yerel geliştirme ortamıyla aynıdır ve sabittir:
+#   Flutter 3.50.1 stable (Dart 3.14.0) — mobile/pubspec.yaml: sdk ^3.14.0
+#   Node.js 26.13.0 (LTS) — server/Dockerfile içindeki ARG NODE_VERSION ile aynı tutulmalı
+# Actions bileşenleri commit SHA'sıyla sabitlenmiştir; yorumdaki etiket, resmi sürüm
+# sayfasında o SHA'ya karşılık gelen sürümdür.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mobile:
+    name: Mobil (Flutter)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Flutter 3.50.1 (stable) kur
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Sürümleri yazdır
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Bağımlılıklar (pubspec.lock değiştirilmeden)
+        run: flutter pub get --enforce-lockfile
+
+      - name: flutter analyze
+        run: flutter analyze
+
+      - name: flutter test
+        run: flutter test
+
+  backend:
+    name: Backend (Node.js)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node.js 26.13.0 kur
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Sürümleri yazdır
+        run: |
+          node --version
+          npm --version
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build

@@ -1,0 +1,98 @@
+# Denge — üretim yığını (Aşama 6.2): Caddy (HTTPS/WSS, Let's Encrypt) + Denge sunucusu.
+#
+#   cp deploy/.env.example .env        # DENGE_DOMAIN ve ACME_EMAIL doldurulur
+#   docker compose -f compose.prod.yaml up -d --build
+#
+# Ayrıntılı adımlar: docs/deployment.md. Yerel geliştirme için compose.yaml değişmedi.
+#
+# Ağlar:
+#   edge    — Caddy'nin dış ağı; 80/443 yalnızca Caddy'de yayınlanır.
+#   backend — internal: dış dünyaya çıkışı yoktur; yalnızca Caddy ve sunucu bağlıdır.
+#             Sunucunun portu hiçbir yerde yayınlanmaz. Caddy'nin bu ağdaki sabit IP'si
+#             sunucunun güvendiği tek vekil adresidir (TRUSTED_PROXIES).
+
+name: denge-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    # Resmi imaj; sürüm ve içerik özeti (digest) sabit. Güncelleme: docs/deployment.md.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DENGE_DOMAIN: ${DENGE_DOMAIN:?DENGE_DOMAIN tanımlanmalı (ör. oyun.example.com)}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL tanımlanmalı}
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge: {}
+      backend:
+        ipv4_address: ${DENGE_CADDY_IP:-172.30.42.2}
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  server:
+    build:
+      context: .
+      target: runtime
+    image: denge-server:prod
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      ALLOWED_ORIGINS: ""
+      # Yalnızca Caddy'nin backend ağındaki sabit adresi.
+      TRUSTED_PROXIES: ${DENGE_CADDY_IP:-172.30.42.2}
+    # Bilerek "ports" yok: sunucuya yalnızca backend ağındaki Caddy ulaşır.
+    networks:
+      backend: {}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 10s
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${DENGE_BACKEND_SUBNET:-172.30.42.0/24}
+          # Dinamik adresler yalnızca bu aralıktan verilir: Caddy'nin sabit (güvenilen) adresini
+          # başka hiçbir kapsayıcı, sunucu dahil, alamaz.
+          ip_range: ${DENGE_BACKEND_IP_RANGE:-172.30.42.128/25}
+
+volumes:
+  # Sertifikalar, özel anahtarlar ve ACME hesabı: silinmemeli, yedeklenmeli.
+  caddy_data:
+  caddy_config:

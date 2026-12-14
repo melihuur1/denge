@@ -1,0 +1,10 @@
+# İzin listesi: derleme bağlamına yalnızca imaj için gereken dosyalar gönderilir.
+# node_modules, dist, tools, docs, .env vb. hiçbir zaman gönderilmez.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/
+!test/
+!levels/
+!docker/healthcheck.mjs
