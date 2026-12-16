@@ -11,10 +11,12 @@ The project consists of a Flutter Android app and a server-authoritative Node.js
 server that talk over a versioned WebSocket protocol.
 
 > **Project status:** a working prototype. Everything described below is implemented and covered by
-> automated tests; all 821 tests pass on GitHub Actions. The game has been played on one physical
-> Android phone against a scripted second player. It has **not** yet been tested with two
-> physical phones, deployed to a real server, or signed with a production key. See
-> [Status and limitations](#status-and-limitations).
+> automated tests; all 821 tests pass on GitHub Actions. The game server is deployed on a Linux
+> server and reachable over HTTPS/WSS (see [Live deployment](#live-deployment)). The game has been
+> played on one physical Android phone against a scripted second player, using a server on the
+> local network. The app has **not** yet been connected to or tested against the live server, it
+> has **not** been tested with two physical phones, and it is **not** signed with a production
+> key. See [Status and limitations](#status-and-limitations).
 
 ## Screenshots
 
@@ -69,7 +71,8 @@ Three levels ship with the server: *İlk Denge* (easy, 3 walls, no holes), *Hass
 **Delivery**
 - Multi-stage Docker image: non-root user, health check, graceful shutdown.
 - A local Compose file and a production Compose file with Caddy for HTTPS/WSS. The production
-  setup has only been verified locally.
+  stack runs either with its own Caddy or behind a central Caddy shared by several projects on
+  the same server. The live deployment uses the central layout.
 - A GitHub Actions workflow that analyzes, tests and builds the mobile app and the backend on every
   push to `main` and on pull requests.
 
@@ -234,6 +237,10 @@ sequenceDiagram
 - **Production layout.** In the production Compose file, only Caddy publishes ports (80 and 443).
   The game server sits on an internal Docker network with no published port and no outbound
   access. Caddy has a fixed address on that network, and it is the only address the server trusts.
+- **Central Caddy for several projects.** One Caddy instance can serve several projects on the
+  same server, each on its own subdomain. Every project gets its own internal network and a
+  unique service name; Caddy reaches Denge as `denge-server`. A shared name such as `server`
+  would resolve to only one project once Caddy joins several networks.
 
 ## Repository layout
 
@@ -265,7 +272,7 @@ sequenceDiagram
     ├── test/                       unit and real-WebSocket integration tests
     ├── tools/                      physics parity and level preview tools
     ├── docs/                       protocol, Docker and deployment guides (Turkish)
-    ├── deploy/                     Caddyfiles, production env example, local TLS test kit
+    ├── deploy/                     Caddyfiles, central Caddy template, env example, local TLS test kit
     ├── Dockerfile, compose.yaml, compose.prod.yaml
     └── package.json, package-lock.json
 ```
@@ -326,11 +333,12 @@ docker compose down
 
 The production stack (`compose.prod.yaml`) adds Caddy with Let's Encrypt certificates and keeps
 the game server on an internal network. It needs a domain name and the variables in
-`deploy/.env.example`. Step-by-step instructions are in
-[`server/docs/deployment.md`](server/docs/deployment.md).
+`deploy/.env.example`. It can also run behind a central Caddy shared with other projects
+(`deploy/central-caddy/`). Step-by-step instructions for both layouts, including updates and
+rollback, are in [`server/docs/deployment.md`](server/docs/deployment.md).
 
-That stack has so far only been verified **locally**, against a real Caddy container that used
-Caddy's internal CA, over HTTPS and WSS. It has not been deployed to a public server.
+Both layouts are verified locally against real Caddy containers that use Caddy's internal CA.
+The central layout is also running on a public server (see [Live deployment](#live-deployment)).
 
 ## Testing
 
@@ -402,13 +410,39 @@ The fixes are verified on the emulator and by tests, **but not yet re-tested on 
 phone**. An earlier session on the same phone, with the previous UI, measured 30.0 Hz input and
 59.7–59.9 fps.
 
+## Live deployment
+
+The game server has been running on a Linux server since 16 December 2026:
+
+| Endpoint | Address |
+| --- | --- |
+| Health check | https://denge.melihugur.com/health |
+| Game WebSocket | `wss://denge.melihugur.com/ws` |
+
+- **Setup.** Ubuntu 24.04 with Docker Engine, in the central Caddy layout. Caddy terminates TLS
+  and is the only container that publishes ports (80 and 443). The game server has no published
+  port and no outbound internet access.
+- **TLS.** A Let's Encrypt certificate that Caddy manages. HTTP redirects to HTTPS, and only
+  TLS 1.2 and 1.3 are accepted.
+- **Verified on the live server** with real clients over the internet:
+  - the health check;
+  - a full two-client game (create, join, ready, start, 30 Hz snapshots);
+  - reconnection with a resume token, and expiry of the 30-second grace period;
+  - spoofed `X-Real-IP`, `X-Forwarded-For` and `Forwarded` headers: per-IP limits still apply
+    to the real address, checked from two different source IPs;
+  - only ports 22, 80 and 443 reachable from outside;
+  - both containers coming back on their own after a server reboot.
+- **Not yet done against the live server.** The Android app has not been pointed at it or tested
+  with it, and no physical phones have played on it.
+
 ## Status and limitations
 
 **Not done yet**
 - **Two physical phones playing each other.** All real-device testing so far used one phone and
   a bot.
-- **Deployment to a real Linux server.** The production stack (domain, Let's Encrypt) has only
-  been verified locally.
+- **The app against the live server.** The backend is live, but the Android app has not yet been
+  configured for `wss://denge.melihugur.com/ws` or tested against it. All device testing so far
+  used a server on the local network.
 - **A production-signed APK.** The release build is signed with the debug key; there is no upload
   key and no Play Store listing.
 
@@ -436,7 +470,8 @@ The detailed documents are written in Turkish.
 - [`server/docs/docker.md`](server/docs/docker.md): the Docker image, local Compose setup, and
   the reverse-proxy / `TRUSTED_PROXIES` design.
 - [`server/docs/deployment.md`](server/docs/deployment.md): production deployment with Caddy
-  (HTTPS/WSS), updates, backups and troubleshooting.
+  (HTTPS/WSS), either self-contained or behind a central Caddy shared by several projects. It
+  covers setup, updates, rollback, backups, troubleshooting and the live deployment record.
 - [`mobile/README.md`](mobile/README.md): phase-by-phase notes on the app. They cover UI,
   sensors, reconnection and Android identity.
 - [`server/tools/parity/README.md`](server/tools/parity/README.md): the Dart ↔ TypeScript

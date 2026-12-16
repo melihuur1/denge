@@ -1,0 +1,6 @@
+# Denge (Aşama 8.3.1). Site kuralları Denge deposundan gelir (tek kaynak):
+# server/deploy/caddy/denge-site.caddy → /etc/caddy-projects/denge (salt okunur bağlama).
+# Yalnızca /ws ve /health arka uca (denge-server:8080, denge-backend ağı) gider; diğer her şey 404.
+{$DENGE_DOMAIN} {
+	import /etc/caddy-projects/denge/denge-site.caddy
+}

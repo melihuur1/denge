@@ -33,7 +33,7 @@ const { values: opt } = parseArgs({
     'http-port': { type: 'string', default: '' },
     ca: { type: 'string' },
     scenarios: { type: 'string', default: 'tls,game,spoof' },
-    'direct-host': { type: 'string', default: 'server' },
+    'direct-host': { type: 'string', default: 'denge-server' },
     'direct-port': { type: 'string', default: '8080' },
     label: { type: 'string', default: '' },
   },

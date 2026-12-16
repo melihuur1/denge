@@ -8,6 +8,11 @@
 {
 	email {$ACME_EMAIL}
 
+	# Sertifikalar yalnızca Let's Encrypt'ten (Aşama 8.3.2). Caddy'nin varsayılanı, e-posta
+	# tanımlıyken Let's Encrypt başarısız olursa ZeroSSL'e de başvurmaktır; bu yedek kapalı.
+	# "acme" sağlayıcısının varsayılan dizini Let's Encrypt üretim ortamıdır.
+	cert_issuer acme
+
 	servers {
 		# Yalnızca TCP 443 yayınlanıyor; HTTP/3 (UDP) duyurulmasın.
 		protocols h1 h2

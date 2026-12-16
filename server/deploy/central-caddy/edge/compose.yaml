@@ -1,0 +1,76 @@
+# Merkezi Caddy (edge) — aynı sunucudaki TÜM projelerin tek giriş noktası (Aşama 8.3.1, şablon).
+#
+# Sunucuda Denge deposundan ayrı bir dizine kopyalanır (ör. /opt/edge); Denge güncellemeleri
+# diğer projelerin vekilini değiştirmesin diye depo klonundan doğrudan çalıştırılmaz:
+#
+#   sudo install -d /opt/edge && sudo cp -r deploy/central-caddy/edge/. /opt/edge/
+#   sudoedit /opt/edge/.env        # ACME_EMAIL, DENGE_DOMAIN (docs/deployment.md)
+#   cd /opt/edge && sudo docker compose up -d
+#
+# - 80/443'ü sunucuda YALNIZCA bu kapsayıcı yayınlar. Projeler port yayınlamaz.
+# - Her proje kendi "internal" Docker ağında çalışır; Caddy o ağa sabit bir IP ile katılır ve
+#   proje sunucusu proxy başlıklarına yalnızca bu IP'den güvenir.
+# - Yeni proje: caddy/sites/<proje>.caddy + aşağıya ağ (docs/deployment.md → "Merkezi Caddy").
+name: edge
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    # Resmi imaj; sürüm ve içerik özeti (digest) sabit, compose.prod.yaml ile aynı.
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL tanımlanmalı}
+      DENGE_DOMAIN: ${DENGE_DOMAIN:?DENGE_DOMAIN tanımlanmalı (ör. oyun.example.com)}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      # Denge'nin site kuralları kendi deposundan, salt okunur (tek kaynak: denge-site.caddy).
+      - ${DENGE_SITE_DIR:-/opt/denge/server/deploy/caddy}:/etc/caddy-projects/denge:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      public: {}
+      denge-backend:
+        # Denge sunucusunun TRUSTED_PROXIES değeri; ağın dinamik aralığının DIŞINDA olmalı.
+        ipv4_address: ${DENGE_CADDY_IP:-172.30.42.2}
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # Yönetim API'si yalnızca kapsayıcının içindeki localhost:2019'da; dışarı yayınlanmaz.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+networks:
+  # Caddy'nin dış ağı (yayınlanan portlar). Projeler bu ağa bağlanmaz.
+  public: {}
+  # Proje ağları: projenin kendisi oluşturmaz, önceden "docker network create --internal" ile
+  # oluşturulur (iki compose projesi de "external" olarak kullanır).
+  denge-backend:
+    name: ${DENGE_BACKEND_NETWORK:-denge-backend}
+    external: true
+
+volumes:
+  # Sertifikalar, özel anahtarlar ve ACME hesabı: silinmemeli, yedeklenmeli.
+  caddy_data:
+  caddy_config:

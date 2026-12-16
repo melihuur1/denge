@@ -1,0 +1,14 @@
+# Merkezi Caddy — genel ayarlar (Aşama 8.3.1, şablon). Her alt alan adı sites/<proje>.caddy'dedir.
+{
+	email {$ACME_EMAIL}
+
+	# Sertifikalar yalnızca Let's Encrypt'ten (Caddy'nin varsayılan ZeroSSL yedeği kapalı).
+	cert_issuer acme
+
+	servers {
+		# Yalnızca TCP 443 yayınlanıyor; HTTP/3 (UDP) duyurulmasın.
+		protocols h1 h2
+	}
+}
+
+import sites/*.caddy

@@ -5,6 +5,12 @@
 #
 # Ayrıntılı adımlar: docs/deployment.md. Yerel geliştirme için compose.yaml değişmedi.
 #
+# İki dağıtım biçimi (docs/deployment.md):
+#   A) Tek proje: bu dosya tek başına; 80/443'ü buradaki Caddy yayınlar.
+#   B) Merkezi Caddy (aynı sunucuda birden çok proje): bu dosyanın üstüne
+#      deploy/central-caddy/compose.central.yaml uygulanır; buradaki Caddy çalışmaz,
+#      80/443'ü deploy/central-caddy/edge/ altındaki ortak Caddy yayınlar.
+#
 # Ağlar:
 #   edge    — Caddy'nin dış ağı; 80/443 yalnızca Caddy'de yayınlanır.
 #   backend — internal: dış dünyaya çıkışı yoktur; yalnızca Caddy ve sunucu bağlıdır.
@@ -68,7 +74,12 @@ services:
       TRUSTED_PROXIES: ${DENGE_CADDY_IP:-172.30.42.2}
     # Bilerek "ports" yok: sunucuya yalnızca backend ağındaki Caddy ulaşır.
     networks:
-      backend: {}
+      backend:
+        # Caddy arka uca bu benzersiz adla ulaşır (deploy/caddy/denge-site.caddy). Servis adı
+        # "server" de çözülür, ama merkezi Caddy düzeninde başka projelerin servisleriyle
+        # çakışabileceği için kullanılmaz (docs/deployment.md → "Merkezi Caddy").
+        aliases:
+          - denge-server
     read_only: true
     cap_drop:
       - ALL

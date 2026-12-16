@@ -1,0 +1,16 @@
+# Merkezi Caddy — YEREL TEST genel ayarları (Aşama 8.3.1). Üretimde kullanılmaz.
+#
+# Üretim şablonundan (deploy/central-caddy/edge/caddy/Caddyfile) tek fark: sertifikalar ACME
+# yerine Caddy'nin yerel (internal) CA'sından gelir; kök sertifika hiçbir sistem deposuna
+# kurulmaz, yalnızca test istemcisine --ca ile verilir. Site dosyaları üretim şablonunun
+# kendisidir.
+{
+	local_certs
+	skip_install_trust
+
+	servers {
+		protocols h1 h2
+	}
+}
+
+import /etc/caddy/sites/*.caddy

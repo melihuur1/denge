@@ -1,0 +1,25 @@
+# Denge — merkezi Caddy düzeni (Aşama 8.3.1). compose.prod.yaml'ın ÜZERİNE uygulanır, onu değiştirmez.
+#
+#   docker compose -p denge-prod -f compose.prod.yaml -f deploy/central-caddy/compose.central.yaml \
+#     --env-file /opt/denge-deploy/.env up -d --build
+#
+# - compose.prod.yaml'daki Caddy çalışmaz (yalnızca "bundled-caddy" profiliyle başlar). 80/443'ü
+#   sunucudaki tüm projeler için tek bir merkezi Caddy yayınlar: deploy/central-caddy/edge/.
+# - "backend" ağı compose'un oluşturduğu proje ağı yerine önceden oluşturulmuş DIŞ ağdır
+#   (DENGE_BACKEND_NETWORK, varsayılan denge-backend; internal, DENGE_BACKEND_SUBNET ile aynı
+#   alt ağ). Merkezi Caddy bu ağa DENGE_CADDY_IP adresiyle katılır; sunucu yalnızca bu adrese
+#   güvenir (TRUSTED_PROXIES). Ağı oluşturma komutu: docs/deployment.md → "Merkezi Caddy".
+# - Sunucunun benzersiz takma adı "denge-server" compose.prod.yaml'da tanımlıdır; Caddy arka uca
+#   bu adla ulaşır. Diğer projeler "server", "app" gibi ortak adlara güvenmemelidir.
+#
+# Not: compose.prod.yaml'daki DENGE_DOMAIN ve ACME_EMAIL bu düzende de zorunludur (Compose
+# değişkenleri profil seçiminden önce yerleştirir); merkezi Caddy de aynı değerleri kullanır.
+
+services:
+  caddy:
+    profiles: ["bundled-caddy"]
+
+networks:
+  backend: !override
+    name: ${DENGE_BACKEND_NETWORK:-denge-backend}
+    external: true

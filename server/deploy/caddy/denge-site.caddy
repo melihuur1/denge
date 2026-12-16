@@ -2,7 +2,10 @@
 #
 # - Yalnızca iki yol arka uca gider: /ws (WebSocket) ve /health. Diğer her şey 404.
 # - HTTP → HTTPS yönlendirmesini Caddy otomatik yapar; arka uca yalnızca TLS'li istekler ulaşır.
-# - Arka uç (server:8080) yalnızca iç "backend" ağındadır; dışarıya yayınlanmaz.
+# - Arka uç (denge-server:8080) yalnızca iç "backend" ağındadır; dışarıya yayınlanmaz.
+# - "denge-server", sunucunun backend ağındaki takma adıdır (compose.prod.yaml). Genel "server"
+#   adı kullanılmaz: merkezi Caddy birden çok projenin ağına bağlıyken o ad çakışabilir
+#   (Aşama 8.3.1, docs/deployment.md → "Merkezi Caddy").
 
 header {
 	Strict-Transport-Security "max-age=31536000"
@@ -13,7 +16,7 @@ header {
 
 @denge path /ws /health
 handle @denge {
-	reverse_proxy server:8080 {
+	reverse_proxy denge-server:8080 {
 		# Gerçek bağlantı IP'si. İstemcinin gönderdiği X-Real-IP (tek ya da çok satır)
 		# tümüyle bu değerle değiştirilir; sunucu yalnızca Caddy'nin IP'sinden gelen
 		# X-Real-IP'ye güvenir (TRUSTED_PROXIES).

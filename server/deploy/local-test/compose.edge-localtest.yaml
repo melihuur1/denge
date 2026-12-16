@@ -1,0 +1,16 @@
+# Aşama 8.3.1 yerel doğrulama katmanı — merkezi Caddy şablonunun (deploy/central-caddy/edge/
+# compose.yaml) ÜZERİNE uygulanır, onu değiştirmez. Komutlar: docs/deployment.md → "Yerel doğrulama".
+#
+# Farklar: portlar yalnızca 127.0.0.1'de ve yüksek portlarda; ACME yerine yerel CA kullanan test
+# genel ayarları (caddy/edge.Caddyfile). Site dosyaları (sites/*.caddy), denge-site.caddy, ağlar
+# ve güvenlik ayarları üretim şablonuyla aynı.
+# Göreli yollar edge compose dosyasının dizinine (deploy/central-caddy/edge) göredir.
+
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:${LOCALTEST_HTTP_PORT:-28480}:80"
+      - "127.0.0.1:${LOCALTEST_HTTPS_PORT:-28443}:443"
+    command: ["caddy", "run", "--config", "/etc/caddy-test/edge.Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - ../../local-test/caddy:/etc/caddy-test:ro
