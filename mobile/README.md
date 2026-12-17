@@ -17,16 +17,21 @@ Android 7.0+ telefon. Sunucunun çalıştırılması kök README'de anlatılır.
 ```sh
 flutter pub get --enforce-lockfile
 flutter analyze
-flutter test                 # 382 test
-flutter run                  # emülatörde sunucu adresi: ws://10.0.2.2:8080/ws
-flutter build apk --release  # şimdilik debug anahtarıyla imzalanır (yalnızca test)
+flutter test                 # 404 test
+flutter run                  # debug; emülatörde yerel sunucu: ws://10.0.2.2:8080/ws
+flutter build apk --release  # canlı sunucuya bağlanır; şimdilik debug anahtarıyla imzalanır (yalnızca test)
 ```
 
-- Fiziksel telefonda sunucu adresi bağlantı ekranındaki "Sunucu ayarları"ndan
-  girilir (`ws://<bilgisayar-IP>:<port>/ws`, aynı Wi-Fi).
-- Derlemeye sabit adres: `--dart-define=DENGE_SERVER_URL=wss://…/ws`.
+- Release derleme canlı sunucuya (`wss://denge.melihugur.com/ws`) kendiliğinden
+  bağlanır; adres alanı yoktur, yalnızca `wss://` kabul edilir (Aşama 8.5).
+- Debug derlemede fiziksel telefon da canlı sunucuya bağlanır. Yerel sunucu için
+  bağlantı ekranındaki "Sunucu ayarları"ndan `ws://<bilgisayar-IP>:<port>/ws`
+  girilir (aynı Wi-Fi).
+- Derlemeye başka bir sabit adres: `--dart-define=DENGE_SERVER_URL=wss://…/ws`
+  (release derleme `ws://` adresi yok sayar).
 - Release derlemede geliştirici araçları gizlidir; gerekirse
-  `--dart-define=DENGE_DEV_TOOLS=true`.
+  `--dart-define=DENGE_DEV_TOOLS=true`. Bu durumda da release derlemede sunucu
+  ayarları gösterilmez ve `ws://` açılmaz.
 
 ## Kod yapısı
 
@@ -44,6 +49,57 @@ flutter build apk --release  # şimdilik debug anahtarıyla imzalanır (yalnızc
 
 Aşağıdaki bölümler geliştirme aşamalarında alınan kararları ve davranış ayrıntılarını
 kaydeder; her başlıkta ilgili aşama numarası yazar.
+
+## Canlı sunucu bağlantısı (Aşama 8.5)
+
+- **Bağlantı politikası** (`lib/network/server_endpoint.dart`):
+  - Release derlemede varsayılan adres canlı sunucudur
+    (`kProductionServerAddress = wss://denge.melihugur.com/ws`). Yalnızca `wss://` kabul
+    edilir; derleme yapılandırmasındaki `ws://` adres de yok sayılır. "Sunucu ayarları"
+    gösterilmez.
+  - Debug/profile derlemede öncelik şöyledir: (1) oturumdaki son başarılı adres,
+    (2) `DENGE_SERVER_URL`, (3) emülatörde `ws://10.0.2.2:8080/ws`, (4) diğer cihazlarda
+    canlı sunucu.
+  - `ws://` yasağı iki yerde uygulanır: adres doğrulamasında (`parseServerAddress(…,
+    allowInsecure: false)`) ve gerçek taşımada (`WebSocketChannelTransport.connect`).
+    dart:io soketleri Android'in cleartext politikasına tabi olmadığı için denetim uygulama
+    içindedir.
+- **TLS:** varsayılan `HttpClient`; sertifika zinciri ve ana makine adı sistemin
+  güvenilen kökleriyle doğrulanır. `badCertificateCallback` ve benzeri atlatmalar
+  kullanılmaz; `test/network/tls_policy_test.dart` bunu kaynak düzeyinde denetler.
+- **Bağlantı ekranı:**
+  - Ekran açılınca kendiliğinden bağlanır (`MultiplayerController.autoConnect`); kullanıcı
+    yalnızca oda kurar ya da koduyla katılır.
+  - Bir bildirim gösteriliyorsa (ör. arka plan kapanışı, yeniden bağlanmadan vazgeçme)
+    kendiliğinden bağlanmaz; kullanıcı "Bağlan"a basar.
+  - Oda dışındayken bağlantı koparsa "Tekrar Dene" gösterilir; otomatik yeniden
+    bağlanma yalnızca odadayken çalışır.
+  - Geliştirici derlemesinde "Sunucu ayarları"nda "Canlı sunucu" ve (emülatörde) "Bu
+    bilgisayar" kısayolları vardır. Bağlanırken seçim yapılırsa deneme iptal edilip yenisi
+    başlar.
+- **Hata mesajları** (`describeConnectError`):
+  - internet yok (ad çözümlenemedi, ağ erişilemez);
+  - sunucuya ulaşılamıyor;
+  - zaman aşımı;
+  - güvenli bağlantı kurulamadı (tarih/saat ipucuyla);
+  - sunucu dolu (HTTP 503);
+  - çok sık deneme (HTTP 429).
+
+  Yeniden bağlanma bandı internet yokken nedenini de yazar.
+- **Emülatörde doğrulama** (Android 16, release APK, ikinci oyuncu canlı sunucuya bağlanan
+  bir Node.js betiği):
+  - kendiliğinden TLS bağlantısı;
+  - misafir olarak koda katılma, kalibrasyon, hazır ve oyun (sunucu uygulamanın girdisini
+    geçerli gördü);
+  - ev sahibi olarak oda kurma ve başlatma;
+  - oyun sırasında ağ kesilince "İnternet bağlantısı yok" bandı ve aynı tura dönüş;
+  - açılışta internet yokken anlaşılır mesaj.
+
+  Fiziksel telefonla canlı sunucu testi henüz yapılmadı.
+- **Bilinen risk:** en düşük sürüm Android 7.0 (API 24), ancak canlı sunucunun Let's Encrypt
+  zinciri ISRG Root X1'e dayanır; Android bu kökü 7.1.1'den itibaren içerir. Android 7.0'da
+  güvenli bağlantı sertifika hatasıyla kurulamayabilir. Bu durum test edilmedi; doğrulama
+  atlanmaz.
 
 ## Android görsel kimliği ve yayın hazırlığı (Aşama 5.0)
 
@@ -140,9 +196,12 @@ Fiziksel cihaz testinde (Aşama 4.3) bulunan sorunlar:
   sırasıyla: (1) bu uygulama oturumunda son başarılı adres (yalnızca bellek;
   ekrandan çıkıp girince korunur, uygulama kapanınca silinir), (2) derleme
   yapılandırması, (3) yalnızca emülatörde `ws://10.0.2.2:8080/ws`, (4) fiziksel
-  veya bilinmeyen cihazda boş alan ve yerel ağ adresi açıklaması.
-- **Üretim sunucusu (ileride):** `flutter build apk --dart-define=DENGE_SERVER_URL=wss://…/ws`.
-  Henüz gerçek bir adres tanımlı değildir; geçersiz değer yok sayılır.
+  veya bilinmeyen cihazda boş alan ve yerel ağ adresi açıklaması. Aşama 8.5'ten
+  beri (4) canlı sunucudur ve release derlemede yalnızca canlı/`wss://` adres
+  kullanılır (yukarıya bakın).
+- **Üretim sunucusu:** Aşama 8.5'ten beri varsayılan `wss://denge.melihugur.com/ws`;
+  `--dart-define=DENGE_SERVER_URL=wss://…/ws` ile başka bir adres verilebilir,
+  geçersiz değer yok sayılır.
 - **Emülatör algılama:** `MainActivity.kt` içindeki `denge/device` kanalı
   (yalnızca `android.os.Build` alanları; izin ve paket gerekmez). Algılanamazsa
   fiziksel cihaz gibi davranılır.

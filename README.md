@@ -11,21 +11,27 @@ The project consists of a Flutter Android app and a server-authoritative Node.js
 server that talk over a versioned WebSocket protocol.
 
 > **Project status:** a working prototype. Everything described below is implemented and covered by
-> automated tests; all 821 tests pass on GitHub Actions. The game server is deployed on a Linux
-> server and reachable over HTTPS/WSS (see [Live deployment](#live-deployment)). The game has been
-> played on one physical Android phone against a scripted second player, using a server on the
-> local network. The app has **not** yet been connected to or tested against the live server, it
-> has **not** been tested with two physical phones, and it is **not** signed with a production
-> key. See [Status and limitations](#status-and-limitations).
+> 843 automated tests (404 Flutter, 439 backend). The game server is deployed on a Linux server
+> and reachable over HTTPS/WSS (see [Live deployment](#live-deployment)). Release builds of the
+> app connect to it automatically; this was verified on the Android emulator against a scripted
+> second player. A capacity test with **100 automated players** (50 rooms) passed on the live
+> server (see [Capacity test](#capacity-test)). The game has **not** yet been played with two
+> physical phones, a physical phone has **not** yet been used against the live server, and the
+> app is **not** signed with a production key. See [Status and limitations](#status-and-limitations).
 
 ## Screenshots
 
-The app UI is in Turkish. All four images are real captures of the release build on the
-Android emulator. Only the status bar and the navigation handle were cropped.
+The app UI is in Turkish. All images are real captures of the release build on the Android
+emulator. Only the status bar and the navigation handle were cropped; in the two connection
+screen captures the app bar was cropped as well.
 
 | Main menu | Lobby: host is the X player | Gameplay: level 1 | Connection lost: round paused |
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/main-menu.png" width="200" alt="Main menu with the Denge logo, a Play button and a how-to-play section explaining the X and Y players"> | <img src="docs/screenshots/lobby.png" width="200" alt="Waiting room showing room code CQJER3, the X player card with calibration required, a waiting Y player slot and level selection"> | <img src="docs/screenshots/gameplay.png" width="200" alt="Game screen with the maze, the ball near the start, the green goal ring, both controls active and the player's tilt indicator"> | <img src="docs/screenshots/reconnecting.png" width="200" alt="Paused game: the ball is greyed out, a 'game paused' card and a 'reconnecting, attempt 4' banner with a cancel button"> |
+
+| Connected to the live server | No internet connection |
+| :---: | :---: |
+| <img src="docs/screenshots/live-connected.png" width="200" alt="Connection screen: server connection card says connected, server ready with 3 levels; create room and join-by-code cards below; no server address field"> | <img src="docs/screenshots/no-internet.png" width="200" alt="Connection screen: connection error card saying the internet cannot be reached and to check Wi-Fi or mobile data, with a Try again button; room actions disabled"> |
 
 ## How the game works
 
@@ -56,10 +62,15 @@ Three levels ship with the server: *İlk Denge* (easy, 3 walls, no holes), *Hass
   - live control indicators and a tilt gauge;
   - recalibration during play;
   - a collapsible "technical info" panel with live measurements.
+- Live server by default: release builds connect to `wss://denge.melihugur.com/ws` as soon as
+  the multiplayer screen opens. Players never type a server address, and release builds refuse
+  unencrypted `ws://`. TLS certificates are always verified.
+- Clear Turkish messages for no internet, an unreachable server, certificate errors, a full
+  server and dropped connections.
 - Automatic reconnection with clear paused and reconnecting states.
 - Accessibility work: layouts are checked at 320×568 dp with text scaling up to 2.0×.
-- Developer tools, hidden in release builds: a single-phone local physics prototype and a sensor
-  diagnostics screen.
+- Developer tools, hidden in release builds: a single-phone local physics prototype, a sensor
+  diagnostics screen and server settings (switch between the live server and a local one).
 
 **Game server**
 - Rooms, roles, ready flow, countdown, win/loss detection and return to lobby.
@@ -314,14 +325,18 @@ flutter pub get --enforce-lockfile
 flutter run
 ```
 
-- **On an emulator**, the server address is pre-filled with `ws://10.0.2.2:8080/ws`, which points
-  to the host machine.
-- **On a physical phone**, start the server with `HOST=0.0.0.0`, put the phone on the same Wi-Fi
-  network, and enter `ws://<computer-LAN-IP>:<port>/ws` under "Sunucu ayarları" (*server
-  settings*).
-- **To bake in a server address**, build with `--dart-define=DENGE_SERVER_URL=wss://example.com/ws`.
-- **Release builds.** `flutter build apk --release` works, but the APK is signed with the debug
-  key. It is suitable for testing only.
+- **Release builds** connect to the live server (`wss://denge.melihugur.com/ws`) automatically.
+  There is no server address field, and only `wss://` addresses are accepted.
+- **Debug builds** keep the local development setup. On an emulator the app connects to
+  `ws://10.0.2.2:8080/ws`, which points to the host machine. On a physical phone it connects to
+  the live server. The "Sunucu ayarları" (*server settings*) section switches between the live
+  server, the emulator's host machine and any address you type. For a local server on a phone,
+  start it with `HOST=0.0.0.0`, put the phone on the same Wi-Fi network and enter
+  `ws://<computer-LAN-IP>:<port>/ws`.
+- **To bake in another server address**, build with
+  `--dart-define=DENGE_SERVER_URL=wss://example.com/ws`. Release builds ignore `ws://` addresses.
+- **APK signing.** `flutter build apk --release` works, but the APK is signed with the debug key.
+  It is suitable for testing only.
 
 ### Docker
 
@@ -350,8 +365,10 @@ cd server && npm ci && npm run typecheck && npm test
 cd mobile && flutter pub get --enforce-lockfile && flutter analyze && flutter test
 ```
 
-There are currently **821 automated tests**. All of them pass on GitHub Actions (Ubuntu), on
-Windows and in Linux containers.
+There are currently **843 automated tests**: 404 Flutter and 439 backend. All of them pass locally
+on Windows. The 821 tests that existed before the live-server integration (Phase 8.5) also passed
+on GitHub Actions (Ubuntu) and in Linux containers; the badge at the top shows the latest CI
+result on `main`.
 
 | Suite | Area | Tests |
 | --- | --- | ---: |
@@ -360,9 +377,9 @@ Windows and in Linux containers.
 | | `game`: rounds, sessions, game loop, pause handling | 81 |
 | | `levels`: loader validation, recorded win/loss playthroughs | 52 |
 | | `rooms`: room codes, room manager (including a 4,000-step model-based check) | 36 |
-| Mobile (382) | `screens`: widget tests for every screen, small-screen and large-text layouts | 132 |
-| | `multiplayer`: controller, reconnection, input sender, sensor bridge, notifications | 65 |
-| | `network`: protocol parsing against captured server fixtures, connection, transport liveness (ping), server address | 63 |
+| Mobile (404) | `screens`: widget tests for every screen, small-screen and large-text layouts, release and developer connection screens | 135 |
+| | `multiplayer`: controller, reconnection, input sender, sensor bridge, notifications | 68 |
+| | `network`: protocol parsing against captured server fixtures, connection, transport liveness (ping), server address policy, connection error messages, TLS policy | 79 |
 | | `sensors`: accelerometer service, tilt processing, calibration | 61 |
 | | `game`: maze painting, snapshot interpolation, axis mapping, local physics prototype | 47 |
 | | `design`: theme tokens | 8 |
@@ -432,17 +449,64 @@ The game server has been running on a Linux server since 16 December 2026:
     to the real address, checked from two different source IPs;
   - only ports 22, 80 and 443 reachable from outside;
   - both containers coming back on their own after a server reboot.
-- **Not yet done against the live server.** The Android app has not been pointed at it or tested
-  with it, and no physical phones have played on it.
+- **The Android app against the live server** was verified on the Android emulator (Android 16,
+  release APK). A scripted Node.js client connected to the same live server as the second player.
+  - The app connected over TLS by itself as soon as the multiplayer screen opened.
+  - As guest, it joined by room code, calibrated, marked itself ready and played. During normal
+    play the server marked its input valid in 60 of 60 snapshots per 2-second window.
+  - As host, it created a room and started the game.
+  - With the emulator's network switched off during play, the app showed "no internet" and the
+    round paused. When the network came back, the app resumed the same round.
+  - Opening the multiplayer screen without internet shows a clear message and a retry button.
+- **Not yet done against the live server.** No physical phone has played on it.
+
+## Capacity test
+
+The live server was load-tested on 16 December 2026 with **automated clients, not people**. One
+Windows machine opened real WSS connections and used the normal protocol: create room, join,
+ready, start. Each automated player sent 30 Hz input and received 30 Hz snapshots for the whole
+test. Load was increased step by step, and each level was measured for at least 120 seconds. New
+connections were paced at 24 per minute, below the server's per-IP limit of 30. No limit,
+resource cap or configuration was changed for the test.
+
+| Rooms / players | Host CPU (cores, avg) | Caddy | Game server | Event-loop delay p99¹ | Physics / snapshots (avg) | Server outbound |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| 1 / 2 | 0.15 | 0.03 | 0.05 | 1.8 ms | 60.00 Hz / 30.00 Hz | 0.2 Mbit/s |
+| 5 / 10 | 0.28 | 0.09 | 0.11 | 2.4 ms | 60.00 Hz / 30.00 Hz | 1.1 Mbit/s |
+| 10 / 20 | 0.36 | 0.14 | 0.15 | 2.7 ms | 60.00 Hz / 30.00 Hz | 2.2 Mbit/s |
+| 25 / 50 | 0.64 | 0.28 | 0.26 | 4.8 ms | 60.00 Hz / 30.00 Hz | 5.4 Mbit/s |
+| **50 / 100** | **1.04** | 0.50 | 0.38 | 7.2 ms | 60.00 Hz / 30.00 Hz | 10.8 Mbit/s |
+
+¹ Measured indirectly: the response time of `/health`, probed every 100 ms from inside the
+backend network. The game server's own process was not instrumented.
+
+- **Verified: 100 concurrent automated players in 50 rooms.**
+  - They played for about 8 minutes at full load: a 120-second measurement followed by a
+    5-minute sustained run.
+  - There were no unexpected disconnects and no server errors.
+  - In all 1.56 million snapshot intervals the physics advanced by exactly two steps, so no
+    physics time was dropped.
+  - The game server stayed under 125 MiB of memory and Caddy under 80 MiB. Swap was not used.
+  - CPU use did not drift during the sustained run. Caddy (TLS and proxying) used more CPU than
+    the game server.
+- **The client side was limited by the load generator's network.** The generator ran on home
+  2.4 GHz Wi-Fi, which carried about 18 Mbit/s down and 13 Mbit/s up to the server.
+  - From 25 rooms on, round-trip times measured on the client had long tails (p99 0.35–3.7 s).
+  - The same WebSocket round trip measured on the server itself stayed below 8 ms at p99.
+  - The tails came from the generator's link, not from the server.
+- **Not verified: 100 rooms with 200 players.** Downloading the snapshots for that many players
+  needs about 22 Mbit/s into one client machine, more than the generator's link could carry. 100
+  rooms is also the server's configured room limit. A linear extrapolation suggests the server
+  would reach the VPS's sustained CPU limit (about 1.7 cores) at roughly 80–90 rooms. This is an
+  estimate, not a measurement.
 
 ## Status and limitations
 
 **Not done yet**
 - **Two physical phones playing each other.** All real-device testing so far used one phone and
   a bot.
-- **The app against the live server.** The backend is live, but the Android app has not yet been
-  configured for `wss://denge.melihugur.com/ws` or tested against it. All device testing so far
-  used a server on the local network.
+- **A physical phone on the live server.** The live connection has been verified on the Android
+  emulator only.
 - **A production-signed APK.** The release build is signed with the debug key; there is no upload
   key and no Play Store listing.
 
@@ -453,7 +517,23 @@ The game server has been running on a Linux server since 16 December 2026:
   horizontal scaling is not possible.
 - There are no accounts or authentication. Rooms are protected by their random code, and
   reconnection by the resume token.
-- Local and LAN play use unencrypted `ws://`. TLS is only available through the Caddy setup.
+- Local and LAN development play (debug builds) uses unencrypted `ws://`. Release builds only
+  use `wss://`, which the Caddy setup provides.
+- **Older Android versions and TLS.** The app supports Android 7.0 (API 24) and later. However, the
+  live server's Let's Encrypt certificate chain ends at ISRG Root X1, which Android trusts only
+  from 7.1.1. On Android 7.0 the secure connection may fail with a certificate error. This has not
+  been tested, and certificate checks are never skipped.
+- **Input bursts after a network stall.** While a connection stalls, the app keeps writing its
+  30 Hz input to the socket, and the queued messages arrive together once the network recovers.
+  - After a stall of more than about 1.3 s, the server's per-connection input limit rejects part
+    of the burst (`RATE_LIMITED`).
+  - After more than about 3 s, the server closes the connection (code 1008), and the app resumes
+    its session.
+  - This was seen once during the capacity test. A client-side mitigation has been designed but
+    not applied.
+- **No automatic reconnect outside a room.** If the connection drops on the connection screen
+  (for example when a phone switches from mobile data to Wi-Fi), the player taps "Tekrar Dene"
+  (*try again*). Inside a room, reconnection is automatic.
 - Per-IP limits treat players behind the same carrier-grade NAT as one client.
 - There are only three levels and no progression.
 

@@ -5,49 +5,111 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Aşama 4.1: sunucu adresi kaynağı, son başarılı adres ve cihaz türü.
+// Aşama 8.5: canlı sunucu varsayılanı ve derleme türüne göre bağlantı politikası.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('ServerAddressBook', () {
-    test('fiziksel/bilinmeyen cihaz ve yapılandırma yok: adres boş (emülatör adresi önerilmez)', () {
+  group('ServerAddressBook (debug/profile derleme)', () {
+    ServerAddressBook debugBook(DeviceKind kind, {String configured = ''}) =>
+        ServerAddressBook(deviceKind: kind, configuredAddress: configured, releaseMode: false);
+
+    test('fiziksel/bilinmeyen cihaz ve yapılandırma yok: canlı sunucu (emülatör adresi önerilmez)', () {
       for (final kind in [DeviceKind.physical, DeviceKind.unknown]) {
-        final book = ServerAddressBook(deviceKind: kind, configuredAddress: '');
-        expect(book.initial, (address: '', source: ServerAddressSource.none), reason: kind.name);
+        final book = debugBook(kind);
+        expect(book.initial, (address: kProductionServerAddress, source: ServerAddressSource.production),
+            reason: kind.name);
         expect(book.initial.address.contains('10.0.2.2'), isFalse);
       }
     });
 
-    test('emülatörde bilgisayardaki sunucu (10.0.2.2) önerilir', () {
-      final book = ServerAddressBook(deviceKind: DeviceKind.emulator, configuredAddress: '');
+    test('emülatörde bilgisayardaki yerel sunucu (10.0.2.2) önerilir', () {
+      final book = debugBook(DeviceKind.emulator);
       expect(book.initial, (address: kEmulatorServerAddress, source: ServerAddressSource.emulator));
       expect(kEmulatorServerAddress, kDefaultServerAddress);
     });
 
     test('derleme yapılandırması (DENGE_SERVER_URL) emülatör ve fiziksel cihazda önceliklidir', () {
       for (final kind in DeviceKind.values) {
-        final book = ServerAddressBook(deviceKind: kind, configuredAddress: ' wss://ornek.invalid/ws ');
+        final book = debugBook(kind, configured: ' wss://ornek.invalid/ws ');
         expect(book.initial, (address: 'wss://ornek.invalid/ws', source: ServerAddressSource.configured));
         expect(book.configuredAddressInvalid, isFalse);
       }
     });
 
-    test('geçersiz yapılandırma yok sayılır ve işaretlenir', () {
-      final book = ServerAddressBook(deviceKind: DeviceKind.physical, configuredAddress: 'http://x/ws');
-      expect(book.initial.source, ServerAddressSource.none);
+    test('geçersiz yapılandırma yok sayılır, işaretlenir; canlı sunucuya düşülür', () {
+      final book = debugBook(DeviceKind.physical, configured: 'http://x/ws');
+      expect(book.initial.source, ServerAddressSource.production);
       expect(book.configuredAddress, isNull);
       expect(book.configuredAddressInvalid, isTrue);
     });
 
-    test('derlemede tanımlı gerçek sunucu adresi yok (bu aşamada belirlenmedi)', () {
+    test('derlemede ayrıca tanımlı sunucu adresi yok (varsayılan canlı sunucu kullanılır)', () {
       expect(kConfiguredServerAddress, isEmpty);
     });
 
     test('son başarılı adres en yüksek önceliktedir; geçersiz adres kaydedilmez', () {
-      final book = ServerAddressBook(deviceKind: DeviceKind.emulator, configuredAddress: 'wss://ornek.invalid/ws');
+      final book = debugBook(DeviceKind.emulator, configured: 'wss://ornek.invalid/ws');
       book.rememberSuccess('  ws://192.0.2.10:18080/ws ');
       expect(book.initial, (address: 'ws://192.0.2.10:18080/ws', source: ServerAddressSource.remembered));
       book.rememberSuccess('ftp://bozuk');
       expect(book.lastSuccessful, 'ws://192.0.2.10:18080/ws');
+    });
+
+    test('geliştirici derlemesi yerel ws:// ve elle adres girmeye izin verir', () {
+      final book = debugBook(DeviceKind.physical);
+      expect(book.allowsInsecure, isTrue);
+      expect(book.allowsCustomAddress, isTrue);
+      final local = debugBook(DeviceKind.physical, configured: 'ws://192.168.1.20:8080/ws');
+      expect(local.initial, (address: 'ws://192.168.1.20:8080/ws', source: ServerAddressSource.configured));
+    });
+  });
+
+  group('ServerAddressBook (release derleme, Aşama 8.5)', () {
+    ServerAddressBook releaseBook(DeviceKind kind, {String configured = ''}) =>
+        ServerAddressBook(deviceKind: kind, configuredAddress: configured, releaseMode: true);
+
+    test('canlı sunucu sabiti: wss, denge.melihugur.com, /ws; güvenli doğrulamadan geçer', () {
+      expect(kProductionServerAddress, 'wss://denge.melihugur.com/ws');
+      final parsed = parseServerAddress(kProductionServerAddress, allowInsecure: false);
+      expect(parsed.isValid, isTrue);
+      expect(parsed.uri!.scheme, 'wss');
+      expect(parsed.uri!.host, 'denge.melihugur.com');
+      expect(parsed.uri!.path, '/ws');
+      expect(parsed.uri!.hasPort, isFalse, reason: 'varsayılan 443');
+    });
+
+    test('her cihazda (emülatör dahil) varsayılan canlı sunucudur; yerel adres önerilmez', () {
+      for (final kind in DeviceKind.values) {
+        final book = releaseBook(kind);
+        expect(book.initial, (address: kProductionServerAddress, source: ServerAddressSource.production),
+            reason: kind.name);
+      }
+    });
+
+    test('kullanıcı adres giremez ve şifresiz ws:// izinli değildir', () {
+      final book = releaseBook(DeviceKind.physical);
+      expect(book.allowsCustomAddress, isFalse);
+      expect(book.allowsInsecure, isFalse);
+    });
+
+    test('derleme yapılandırmasındaki ws:// adres yok sayılır ve işaretlenir', () {
+      final book = releaseBook(DeviceKind.emulator, configured: 'ws://10.0.2.2:8080/ws');
+      expect(book.configuredAddress, isNull);
+      expect(book.configuredAddressInvalid, isTrue);
+      expect(book.initial, (address: kProductionServerAddress, source: ServerAddressSource.production));
+    });
+
+    test('derleme yapılandırmasındaki wss:// adres kullanılır', () {
+      final book = releaseBook(DeviceKind.physical, configured: 'wss://deneme.example.com/ws');
+      expect(book.initial, (address: 'wss://deneme.example.com/ws', source: ServerAddressSource.configured));
+    });
+
+    test('şifresiz adres "son başarılı" olarak da hatırlanmaz', () {
+      final book = releaseBook(DeviceKind.physical);
+      book.rememberSuccess('ws://192.0.2.10:18080/ws');
+      expect(book.lastSuccessful, isNull);
+      book.rememberSuccess(kProductionServerAddress);
+      expect(book.initial, (address: kProductionServerAddress, source: ServerAddressSource.remembered));
     });
   });
 

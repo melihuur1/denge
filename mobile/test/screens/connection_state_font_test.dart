@@ -112,7 +112,10 @@ void main() {
     ));
     await tapKey(tester, 'home-open-multiplayer');
     await advance(tester, const Duration(milliseconds: 1500));
-    await tapKey(tester, 'mp-connect-button');
+    // Aşama 8.5: bağlantı ekranı açılınca kendiliğinden bağlanır; bağlı değilse
+    // (ör. arka plandan dönüş) kullanıcı "Bağlan"a basar.
+    await tester.pump();
+    if (find.byKey(const Key('mp-connect-button')).evaluate().isNotEmpty) await tapKey(tester, 'mp-connect-button');
     t().open();
     await send(tester, rx.raw('welcome_guest'));
     await send(tester, fx.withRequestId('level_list', t().lastRequestId));

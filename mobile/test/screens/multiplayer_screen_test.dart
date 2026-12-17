@@ -104,7 +104,10 @@ void main() {
   }
 
   Future<void> connect(WidgetTester tester, String welcome) async {
-    await tapKey(tester, 'mp-connect-button');
+    // Aşama 8.5: bağlantı ekranı açılınca kendiliğinden bağlanır; bağlı değilse
+    // (ör. arka plandan dönüş) kullanıcı "Bağlan"a basar.
+    await tester.pump();
+    if (find.byKey(const Key('mp-connect-button')).evaluate().isNotEmpty) await tapKey(tester, 'mp-connect-button');
     t().open();
     await serve(tester, fx.raw(welcome));
     await reply(tester, 'level_list');
@@ -145,7 +148,9 @@ void main() {
     expect(controllersCreated, 1);
     expect(source.activeListeners, 0);
     expect(source.readingsCalls, 0);
-    expect(textOf(tester, 'mp-connection-status'), 'Bağlı değil');
+    // Aşama 8.5: ekran açılınca kendiliğinden bağlanılır ("Bağlan"a basılmaz).
+    expect(textOf(tester, 'mp-connection-status'), 'Bağlanıyor…');
+    expect(connector.created, hasLength(1));
     // Aşama 4.1: sunucu adresi ikincil "Sunucu ayarları" bölümünde (kapalı başlar).
     expect(textOf(tester, 'mp-server-summary'), kDefaultServerAddress);
     expect(find.byKey(const Key('mp-address-field')), findsNothing);
@@ -154,9 +159,6 @@ void main() {
         kDefaultServerAddress);
     expect(enabled(tester, 'mp-create-button'), isFalse);
     expect(enabled(tester, 'mp-join-button'), isFalse);
-
-    await tapKey(tester, 'mp-connect-button');
-    expect(textOf(tester, 'mp-connection-status'), 'Bağlanıyor…');
     expect(enabled(tester, 'mp-create-button'), isFalse);
     t().open();
     await tester.pump();
@@ -181,22 +183,24 @@ void main() {
 
   testWidgets('bağlantı ve adres hataları ekranda gösterilir', (tester) async {
     await openMultiplayer(tester);
+    expect(connector.created, hasLength(1), reason: 'açılışta kendiliğinden bağlanma');
     await tapKey(tester, 'mp-server-toggle');
     await tester.enterText(find.byKey(const Key('mp-address-field')), 'http://10.0.2.2:8080/ws');
-    await tapKey(tester, 'mp-connect-button');
+    await tapKey(tester, 'mp-server-apply');
     // Aşama 4.1: adres hatası alanın altında gösterilir; genel hata bandı tekrarlamaz.
     expect(find.byKey(const Key('mp-error')), findsNothing);
     expect(find.textContaining('ws:// veya wss://'), findsOneWidget);
-    expect(connector.created, isEmpty);
+    expect(connector.created, hasLength(1), reason: 'geçersiz adres yeni bağlantı açmaz');
 
     await tester.enterText(find.byKey(const Key('mp-address-field')), 'ws://10.0.2.2:8080/ws');
-    await tapKey(tester, 'mp-connect-button');
+    await tapKey(tester, 'mp-server-apply');
+    expect(connector.created, hasLength(2));
     t().failToConnect(const SocketException('Connection refused'));
     await tester.pump();
     await tester.pump();
     expect(textOf(tester, 'mp-connection-status'), 'Bağlantı hatası');
     expect(find.byKey(const Key('mp-connection-error')), findsOneWidget);
-    expect(find.textContaining('Sunucuya bağlanılamadı'), findsOneWidget);
+    expect(find.textContaining('Oyun sunucusuna ulaşılamıyor'), findsOneWidget);
     expect(find.byKey(const Key('mp-connect-button')), findsOneWidget, reason: 'tekrar denenebilir');
     expect(tester.takeException(), isNull);
   });
@@ -408,9 +412,9 @@ void main() {
     expect(tester.takeException(), isNull, reason: 'bağlantı ekranı');
     await tapKey(tester, 'mp-server-toggle');
     await tester.enterText(find.byKey(const Key('mp-address-field')), 'ftp://x');
-    await tapKey(tester, 'mp-connect-button');
+    await tapKey(tester, 'mp-server-apply');
     await tester.enterText(find.byKey(const Key('mp-address-field')), kDefaultServerAddress);
-    await tapKey(tester, 'mp-connect-button');
+    await tapKey(tester, 'mp-server-apply');
     t().failToConnect(const SocketException('x'));
     await frames(tester, 2);
     expect(tester.takeException(), isNull, reason: 'hata mesajları');

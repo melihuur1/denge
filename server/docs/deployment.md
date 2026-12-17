@@ -279,8 +279,10 @@ node deploy/local-test/check-stack.mjs --domain oyun.example.com --connect oyun.
   --https-port 443 --scenarios game
 ```
 
-Mobil uygulama: `--dart-define=DENGE_SERVER_URL=wss://oyun.example.com/ws` ile derlenir.
-Uygulama `wss://` adresini zaten kabul ediyor.
+Mobil uygulama: release derlemenin varsayılan adresi canlı sunucudur
+(`wss://denge.melihugur.com/ws`, Aşama 8.5). Başka bir sunucu için
+`--dart-define=DENGE_SERVER_URL=wss://oyun.example.com/ws` ile derlenir; release derleme
+yalnızca `wss://` kabul eder.
 
 ## Güncelleme (A)
 

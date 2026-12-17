@@ -77,8 +77,9 @@ class ServerAddressResult {
 /// Kullanıcının girdiği sunucu adresini doğrular.
 ///
 /// Yalnızca `ws://` ve `wss://`; ana makine zorunlu; kullanıcı adı/parola ve
-/// `#` parçası kabul edilmez (RFC 6455).
-ServerAddressResult parseServerAddress(String input) {
+/// `#` parçası kabul edilmez (RFC 6455). [allowInsecure] `false` iken (release
+/// derleme, Aşama 8.5) şifresiz `ws://` de reddedilir; yalnızca `wss://`.
+ServerAddressResult parseServerAddress(String input, {bool allowInsecure = true}) {
   ServerAddressResult fail(String message) =>
       ServerAddressResult._(null, message);
   final text = input.trim();
@@ -98,6 +99,9 @@ ServerAddressResult parseServerAddress(String input) {
   final scheme = uri.scheme.toLowerCase();
   if (scheme != 'ws' && scheme != 'wss') {
     return fail('Adres ws:// veya wss:// ile başlamalı.');
+  }
+  if (scheme == 'ws' && !allowInsecure) {
+    return fail('Bu sürümde yalnızca güvenli (wss://) sunucu adresleri kullanılabilir.');
   }
   // Yetki bölümü (`://` ile ilk `/`, `?` veya `#` arası) `@` içeriyorsa adres
   // kullanıcı bilgisi taşır; boş kullanıcı bilgisi (`ws://@host`) de reddedilir.

@@ -263,7 +263,8 @@ void main() {
     test('welcome sonrası hatırlanır; yeni kontrolcü (ekrana yeniden giriş) bu adresle başlar; başarısız deneme yazılmaz', () async {
       final book = ServerAddressBook(deviceKind: DeviceKind.physical, configuredAddress: '');
       final first = Harness(book: book);
-      expect(first.c.address, '', reason: 'fiziksel cihaz: emülatör adresi önerilmez');
+      expect(first.c.address, kProductionServerAddress,
+          reason: 'fiziksel cihaz: emülatör adresi önerilmez; Aşama 8.5: canlı sunucu varsayılan');
       await first.connectAs('welcome_host', 'ws://192.0.2.10:18080/ws');
       expect(book.lastSuccessful, 'ws://192.0.2.10:18080/ws');
       first.dispose();

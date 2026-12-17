@@ -134,13 +134,15 @@ void main() {
     await frames(tester, 20);
     expect(controllersCreated, 1, reason: 'tek rota, tek kontrolcü');
     expect(find.byType(MultiplayerScreen, skipOffstage: false), findsOneWidget);
-    expect(find.byKey(const Key('mp-connect-button')), findsOneWidget, reason: 'mevcut bağlantı ekranı');
-    expect(connector.created, isEmpty, reason: 'bağlantı yalnızca kullanıcı isteğiyle açılır');
+    expect(find.byKey(const Key('mp-connection-card')), findsOneWidget, reason: 'bağlantı ekranı');
+    // Aşama 8.5: bağlantı ekranı açılınca sunucuya kendiliğinden bağlanılır (tek bağlantı).
+    expect(connector.created, hasLength(1), reason: 'çift dokunuşta da tek bağlantı');
     expect(source.activeListeners, 0);
 
     await tester.state<NavigatorState>(find.byType(Navigator)).maybePop();
     await frames(tester, 20);
     expect(home, findsOneWidget);
+    expect(connector.last.closed, isTrue, reason: 'rotadan çıkış bağlantıyı kapatır');
     expect(find.byType(MultiplayerScreen, skipOffstage: false), findsNothing);
     expect(timers.activeCount, 0);
 

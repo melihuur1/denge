@@ -95,11 +95,25 @@ void main() {
   }
 
   Future<void> connect(WidgetTester tester, String welcome) async {
-    await tapKey(tester, 'mp-connect-button');
+    // Aşama 8.5: bağlantı ekranı açılınca kendiliğinden bağlanır; bağlı değilse
+    // (ör. arka plandan dönüş) kullanıcı "Bağlan"a basar.
+    await tester.pump();
+    if (find.byKey(const Key('mp-connect-button')).evaluate().isNotEmpty) await tapKey(tester, 'mp-connect-button');
     t().open();
     await serve(tester, welcome);
     await send(tester, fx.withRequestId('level_list', t().lastRequestId));
   }
+
+  Future<void> fail(WidgetTester tester, Object error) async {
+    t().failToConnect(error);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  ServerAddressBook releaseBook([DeviceKind kind = DeviceKind.physical]) =>
+      ServerAddressBook(deviceKind: kind, configuredAddress: '', releaseMode: true);
+  ServerAddressBook debugBook(DeviceKind kind) =>
+      ServerAddressBook(deviceKind: kind, configuredAddress: '', releaseMode: false);
 
   Future<void> leaveRoute(WidgetTester tester) async {
     await tester.state<NavigatorState>(find.byType(Navigator)).maybePop();
@@ -118,31 +132,102 @@ void main() {
       ];
 
   group('bağlantı ekranı', () {
-    testWidgets('fiziksel cihaz: emülatör adresi gösterilmez; adres alanı açık ve boş, Bağlan adres girilince etkin', (tester) async {
-      await open(tester, book: ServerAddressBook(deviceKind: DeviceKind.physical, configuredAddress: ''));
-      expect(find.byKey(const Key('mp-address-field')), findsOneWidget, reason: 'ayarlar açık başlar');
-      expect(fieldText(tester, 'mp-address-field'), '');
-      expect(textOf(tester, 'mp-server-summary'), 'Adres girilmedi');
-      expect(enabled(tester, 'mp-connect-button'), isFalse);
-      expect(textOf(tester, 'mp-address-help'), contains('yerel ağ adresini'));
-      expect(allTexts(tester).where((s) => s.contains('10.0.2.2')), isEmpty);
-      await tester.enterText(find.byKey(const Key('mp-address-field')), 'ws://192.0.2.10:18080/ws');
-      await tester.pump();
-      expect(enabled(tester, 'mp-connect-button'), isTrue);
+    // Aşama 8.5: release derleme — canlı sunucu, kendiliğinden bağlanma, adres yok.
+    testWidgets('release: canlı sunucuya kendiliğinden bağlanır; adres alanı ve sunucu ayarları yok', (tester) async {
+      await open(tester, book: releaseBook());
+      expect(connector.created, hasLength(1), reason: 'kullanıcı Bağlan’a basmaz');
+      expect(t().uri, Uri.parse('wss://denge.melihugur.com/ws'));
+      expect(textOf(tester, 'mp-connection-status'), 'Bağlanıyor…');
+      expect(textOf(tester, 'mp-connecting-detail'), contains('Oyun sunucusuna'));
+      expect(find.byKey(const Key('mp-server-settings')), findsNothing);
+      expect(find.byKey(const Key('mp-address-field')), findsNothing);
+      expect(allTexts(tester).where((s) => s.contains('ws://') || s.contains('10.0.2.2') || s.contains(' IP')), isEmpty);
+      expect(enabled(tester, 'mp-join-button'), isFalse);
+      expect(textOf(tester, 'mp-room-hint'), contains('bağlanılınca'));
+
+      t().open();
+      await serve(tester, 'welcome_host');
+      await send(tester, fx.withRequestId('level_list', t().lastRequestId));
+      expect(textOf(tester, 'mp-connection-status'), 'Bağlı');
+      expect(textOf(tester, 'mp-level-count'), 'Sunucu hazır · 3 bölüm');
+      expect(find.byKey(const Key('mp-connect-button')), findsNothing, reason: 'bağlıyken ek eylem yok');
+      expect(find.byKey(const Key('mp-disconnect-button')), findsNothing);
+      expect(find.byKey(const Key('mp-room-hint')), findsNothing);
+      await tapKey(tester, 'mp-create-button');
+      expect(t().lastSent['type'], 'create_room');
     });
 
-    testWidgets('emülatör: 10.0.2.2 önerilir ve açıkça emülatör adresi olarak etiketlenir', (tester) async {
-      await open(tester, book: ServerAddressBook(deviceKind: DeviceKind.emulator, configuredAddress: ''));
+    testWidgets('release: internet yok, sunucuya ulaşılamıyor ve TLS hatası ayrı, anlaşılır Türkçe mesajlarla', (tester) async {
+      await open(tester, book: releaseBook());
+      await fail(tester, const SocketException("Failed host lookup: 'denge.melihugur.com'"));
+      expect(textOf(tester, 'mp-connection-status'), 'Bağlantı hatası');
+      expect(textOf(tester, 'mp-connection-error'), contains('İnternete bağlanılamıyor'));
+      expect(find.byKey(const Key('mp-connection-hint')), findsNothing, reason: 'release: adres/ağ ipucu yok');
+      expect(find.descendant(of: find.byKey(const Key('mp-connect-button')), matching: find.text('Tekrar Dene')),
+          findsOneWidget);
+
+      await tapKey(tester, 'mp-connect-button');
+      expect(textOf(tester, 'mp-connection-status'), 'Yeniden deneniyor…');
+      expect(connector.created, hasLength(2));
+      expect(t().uri.scheme, 'wss');
+      await fail(tester, const SocketException('Connection refused', osError: OSError('Connection refused', 111)));
+      expect(textOf(tester, 'mp-connection-error'), contains('Oyun sunucusuna ulaşılamıyor'));
+
+      await tapKey(tester, 'mp-connect-button');
+      await fail(tester, const HandshakeException('CERTIFICATE_VERIFY_FAILED'));
+      expect(textOf(tester, 'mp-connection-error'), allOf(contains('Güvenli bağlantı kurulamadı'), contains('tarih ve saat')));
+
+      await tapKey(tester, 'mp-connect-button');
+      t().open();
+      await serve(tester, 'welcome_host');
+      expect(textOf(tester, 'mp-connection-status'), 'Bağlı');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('fiziksel cihaz (geliştirici): canlı sunucu varsayılan; yerel adres ayarlardan girilir', (tester) async {
+      await open(tester, book: debugBook(DeviceKind.physical));
+      expect(connector.created, hasLength(1));
+      expect(t().uri, Uri.parse(kProductionServerAddress));
+      expect(textOf(tester, 'mp-server-summary'), kProductionServerAddress);
+      expect(find.byKey(const Key('mp-address-field')), findsNothing, reason: 'ikincil bölüm kapalı');
+      expect(allTexts(tester).where((s) => s.contains('10.0.2.2')), isEmpty);
+      await tapKey(tester, 'mp-server-toggle');
+      expect(fieldText(tester, 'mp-address-field'), kProductionServerAddress);
+      expect(textOf(tester, 'mp-address-help'), contains('Canlı Denge sunucusu'));
+      expect(find.byKey(const Key('mp-server-local')), findsNothing, reason: 'yerel kısayol yalnızca emülatörde');
+
+      final first = t();
+      await tester.enterText(find.byKey(const Key('mp-address-field')), 'ws://192.0.2.10:18080/ws');
+      await tester.pump();
+      expect(textOf(tester, 'mp-address-help'), contains('aynı Wi‑Fi'));
+      await tapKey(tester, 'mp-server-apply');
+      expect(first.closed, isTrue, reason: 'önceki bağlantı kapanır');
+      expect(connector.created, hasLength(2));
+      expect(t().uri, Uri.parse('ws://192.0.2.10:18080/ws'));
+    });
+
+    testWidgets('emülatör (geliştirici): 10.0.2.2 önerilir ve etiketlenir; canlı sunucu tek dokunuşla seçilir', (tester) async {
+      await open(tester, book: debugBook(DeviceKind.emulator));
       expect(textOf(tester, 'mp-server-summary'), kEmulatorServerAddress);
+      expect(t().uri, Uri.parse(kEmulatorServerAddress));
       expect(find.byKey(const Key('mp-address-field')), findsNothing, reason: 'ikincil bölüm kapalı');
       await tapKey(tester, 'mp-server-toggle');
       expect(fieldText(tester, 'mp-address-field'), kEmulatorServerAddress);
       expect(textOf(tester, 'mp-address-help'), allOf(contains('Android emülatörü'), contains('Fiziksel telefonda çalışmaz')));
+
+      await tapKey(tester, 'mp-server-production');
+      expect(connector.created, hasLength(2));
+      expect(t().uri, Uri.parse(kProductionServerAddress));
+      expect(textOf(tester, 'mp-server-summary'), kProductionServerAddress);
+      await tapKey(tester, 'mp-server-local');
+      expect(t().uri, Uri.parse(kEmulatorServerAddress));
     });
 
     testWidgets('son başarılı adres ekrandan çıkıp girince korunur; başarısız adres yerini almaz', (tester) async {
-      await open(tester, book: ServerAddressBook(deviceKind: DeviceKind.physical, configuredAddress: ''));
+      await open(tester, book: debugBook(DeviceKind.physical));
+      await tapKey(tester, 'mp-server-toggle');
       await tester.enterText(find.byKey(const Key('mp-address-field')), 'ws://192.0.2.10:18080/ws');
+      await tapKey(tester, 'mp-server-apply');
       await connect(tester, 'welcome_host');
       expect(textOf(tester, 'mp-connection-status'), 'Bağlı');
       await leaveRoute(tester);
@@ -150,15 +235,13 @@ void main() {
 
       await enterMultiplayer(tester);
       expect(textOf(tester, 'mp-server-summary'), 'ws://192.0.2.10:18080/ws');
-      expect(textOf(tester, 'mp-connection-status'), 'Bağlı değil');
+      expect(t().uri, Uri.parse('ws://192.0.2.10:18080/ws'), reason: 'hatırlanan adrese kendiliğinden bağlanır');
       await tapKey(tester, 'mp-server-toggle');
       expect(fieldText(tester, 'mp-address-field'), 'ws://192.0.2.10:18080/ws');
       expect(textOf(tester, 'mp-address-help'), 'Bu oturumda en son bu adrese bağlanıldı.');
       await tester.enterText(find.byKey(const Key('mp-address-field')), 'ws://192.0.2.99:18080/ws');
-      await tapKey(tester, 'mp-connect-button');
-      t().failToConnect(const SocketException('Connection refused'));
-      await tester.pump();
-      await tester.pump();
+      await tapKey(tester, 'mp-server-apply');
+      await fail(tester, const SocketException('Connection refused'));
       expect(textOf(tester, 'mp-connection-status'), 'Bağlantı hatası');
       await leaveRoute(tester);
 
@@ -166,20 +249,22 @@ void main() {
       expect(textOf(tester, 'mp-server-summary'), 'ws://192.0.2.10:18080/ws');
     });
 
-    testWidgets('bağlanıyor, bağlı, bağlantı hatası ve yeniden deneme durumları Türkçe ve ayırt edilir', (tester) async {
+    testWidgets('bağlanıyor, bağlı değil, bağlantı hatası ve yeniden deneme durumları Türkçe ve ayırt edilir', (tester) async {
       await open(tester);
+      expect(textOf(tester, 'mp-connection-status'), 'Bağlanıyor…', reason: 'kendiliğinden bağlanır');
+      expect(find.byKey(const Key('mp-disconnect-button')), findsOneWidget, reason: 'Vazgeç');
+      await tapKey(tester, 'mp-disconnect-button');
       expect(textOf(tester, 'mp-connection-status'), 'Bağlı değil');
+      expect(find.descendant(of: find.byKey(const Key('mp-connect-button')), matching: find.text('Bağlan')),
+          findsOneWidget);
       await tapKey(tester, 'mp-connect-button');
       expect(textOf(tester, 'mp-connection-status'), 'Bağlanıyor…');
-      expect(find.byKey(const Key('mp-disconnect-button')), findsOneWidget, reason: 'Vazgeç');
-      t().failToConnect(const SocketException('Connection refused'));
-      await tester.pump();
-      await tester.pump();
+      await fail(tester, const SocketException('Connection refused'));
       expect(textOf(tester, 'mp-connection-status'), 'Bağlantı hatası');
-      expect(textOf(tester, 'mp-connection-error'), contains('Sunucuya bağlanılamadı'));
+      expect(textOf(tester, 'mp-connection-error'), contains('ulaşılamıyor'));
+      expect(textOf(tester, 'mp-connection-hint'), contains('aynı ağda'), reason: 'geliştirici: yerel adres ipucu');
       expect(find.descendant(of: find.byKey(const Key('mp-connect-button')), matching: find.text('Tekrar Dene')),
           findsOneWidget);
-      expect(find.byKey(const Key('mp-address-field')), findsOneWidget, reason: 'hata: adres ayarı açılır');
       await tapKey(tester, 'mp-connect-button');
       expect(textOf(tester, 'mp-connection-status'), 'Yeniden deneniyor…');
       t().open();
@@ -221,8 +306,9 @@ void main() {
     testWidgets('klavye açıkken (320×568 dp) taşma yok; odaklanan alan klavyenin üstünde görünür', (tester) async {
       const size = Size(320, 568);
       const keyboard = 260.0;
-      await open(tester, size: size, book: ServerAddressBook(deviceKind: DeviceKind.physical, configuredAddress: ''));
+      await open(tester, size: size, book: debugBook(DeviceKind.physical));
       addTearDown(tester.view.resetViewInsets);
+      await tapKey(tester, 'mp-server-toggle');
 
       Future<void> checkFocused(String key) async {
         await tester.showKeyboard(find.byKey(Key(key)));
@@ -463,16 +549,14 @@ void main() {
         checkTexts(key);
       }
 
-      checkTexts('bağlantı (adres yok)');
-      await tester.enterText(find.byKey(const Key('mp-address-field')), 'ws://192.0.2.10:18080/ws');
-      await tapKey(tester, 'mp-connect-button');
-      t().failToConnect(const SocketException('Connection refused'));
-      await tester.pump();
-      await tester.pump();
+      checkTexts('bağlanıyor (kendiliğinden)');
+      await tapKey(tester, 'mp-server-toggle');
+      checkTexts('sunucu ayarları açık');
+      await fail(tester, const SocketException('Connection refused'));
       checkTexts('bağlantı hatası');
       await connect(tester, 'welcome_host_b');
       checkTexts('bağlı');
-      for (final key in ['mp-create-button', 'mp-code-field', 'mp-join-button', 'mp-server-toggle']) {
+      for (final key in ['mp-create-button', 'mp-code-field', 'mp-join-button', 'mp-server-toggle', 'mp-server-apply']) {
         await reachable(key);
       }
 
@@ -494,4 +578,43 @@ void main() {
       }
     });
   }
+
+  // Aşama 8.5: release bağlantı ekranı (canlı sunucu, uzun Türkçe hata mesajları) en küçük
+  // ekranda ve en büyük metinde taşmaz; eylemler dokunulabilir.
+  testWidgets('release, 320×568 dp, metin ×2.0: bağlanıyor, hata mesajları ve bağlı durum taşmaz', (tester) async {
+    const size = Size(320, 568);
+    await open(tester, size: size, textScale: 2.0, book: releaseBook());
+
+    void checkTexts(String where) {
+      expect(tester.takeException(), isNull, reason: where);
+      for (final p in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+        if (invisible(p)) continue;
+        final r = MatrixUtils.transformRect(p.getTransformTo(null), Offset.zero & p.size);
+        final text = p.text.toPlainText();
+        expect(r.left, greaterThanOrEqualTo(-0.5), reason: '$where: "$text" sola taştı');
+        expect(r.right, lessThanOrEqualTo(size.width + 0.5), reason: '$where: "$text" sağa taştı');
+        if (p.maxLines == null && p.softWrap && p.overflow == TextOverflow.clip) {
+          expect(p.didExceedMaxLines, isFalse, reason: '$where: "$text" kesildi');
+        }
+      }
+    }
+
+    checkTexts('bağlanıyor');
+    for (final (label, error) in <(String, Object)>[
+      ('internet yok', const SocketException("Failed host lookup: 'denge.melihugur.com'")),
+      ('sunucuya ulaşılamıyor', const SocketException('Connection refused', osError: OSError('Connection refused', 111))),
+      ('TLS', const HandshakeException('CERTIFICATE_VERIFY_FAILED')),
+    ]) {
+      await fail(tester, error);
+      checkTexts(label);
+      await Scrollable.ensureVisible(tester.element(find.byKey(const Key('mp-connect-button'))), alignment: 0.5);
+      await tester.pump();
+      expect(find.byKey(const Key('mp-connect-button')).hitTestable(), findsOneWidget, reason: '$label: Tekrar Dene');
+      await tapKey(tester, 'mp-connect-button');
+    }
+    t().open();
+    await serve(tester, 'welcome_host_b');
+    await send(tester, fx.withRequestId('level_list', t().lastRequestId));
+    checkTexts('bağlı');
+  });
 }

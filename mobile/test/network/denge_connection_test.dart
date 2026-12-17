@@ -5,6 +5,7 @@ import 'package:denge/network/denge_connection.dart';
 import 'package:denge/network/protocol.dart';
 import 'package:denge/network/server_message.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:web_socket_channel/web_socket_channel.dart' show WebSocketChannelException;
 
 import '../support/fake_timers.dart';
 import '../support/fake_transport.dart';
@@ -95,7 +96,7 @@ void main() {
       timers.advance(const Duration(milliseconds: 1));
       expect(connection.status, DengeConnectionStatus.error);
       expect(connection.failure!.kind, ConnectionFailureKind.timeout);
-      expect(connection.failure!.message, contains('zaman aşımı'));
+      expect(connection.failure!.message, contains('zamanında yanıt vermedi'));
       expect(t.closed, isTrue);
       expect(t.cancelCount, 1);
       // Geç gelen welcome yeni durumu değiştirmez.
@@ -110,8 +111,20 @@ void main() {
       await flush();
       expect(connection.status, DengeConnectionStatus.error);
       expect(connection.failure!.kind, ConnectionFailureKind.unreachable);
-      expect(connection.failure!.message, contains('bağlanılamadı'));
+      expect(connection.failure!.message, contains('sunucusuna ulaşılamıyor'));
       expect(timers.activeCount, 0);
+    });
+
+    test('internet yokken (ad çözümlenemedi) ayrı ve anlaşılır hata (Aşama 8.5)', () async {
+      connection.connect(uri);
+      connector.last.failToConnect(const SocketException(
+        "Failed host lookup: 'denge.melihugur.com'",
+        osError: OSError('No address associated with hostname', 7),
+      ));
+      await flush();
+      expect(connection.status, DengeConnectionStatus.error);
+      expect(connection.failure!.kind, ConnectionFailureKind.offline);
+      expect(connection.failure!.message, contains('İnternete bağlanılamıyor'));
     });
 
     test('bağlantı fabrikası fırlatırsa hata durumuna geçilir', () {
@@ -132,7 +145,7 @@ void main() {
 
     test('sunucu kapanış kodları anlaşılır mesaja çevrilir', () async {
       for (final (code, text) in [
-        (1001, 'Sunucu kapandı'),
+        (1001, 'sunucu yeniden başlıyor olabilir'),
         (1008, 'çok fazla mesaj'),
         (1013, 'dolu'),
         (null, 'koptu'),
@@ -353,5 +366,64 @@ void main() {
     await flush();
     expect(connection.status, DengeConnectionStatus.error);
     expect(connection.failure!.kind, ConnectionFailureKind.timeout);
+  });
+
+  // Aşama 8.5: gerçek taşımanın hataları kullanıcıya anlaşılır nedenlerle gösterilir.
+  group('bağlantı hatası sınıflandırması (describeConnectError)', () {
+    test('internet yok: ad çözümlenemedi veya ağ erişilemez', () {
+      for (final error in [
+        const SocketException("Failed host lookup: 'denge.melihugur.com'"),
+        const SocketException('x', osError: OSError('No address associated with hostname', 7)),
+        const SocketException('Connection failed', osError: OSError('Network is unreachable', 101)),
+      ]) {
+        final f = describeConnectError(error);
+        expect(f.kind, ConnectionFailureKind.offline, reason: '$error');
+        expect(f.message, contains('Wi‑Fi veya mobil veri'));
+      }
+    });
+
+    test('internet var, sunucuya ulaşılamıyor: ret, sıfırlama, yol yok', () {
+      for (final error in [
+        const SocketException('Connection refused', osError: OSError('Connection refused', 111)),
+        const SocketException('Connection reset by peer', osError: OSError('Connection reset by peer', 104)),
+        const SocketException('x', osError: OSError('No route to host', 113)),
+        StateError('beklenmeyen'),
+      ]) {
+        final f = describeConnectError(error);
+        expect(f.kind, ConnectionFailureKind.unreachable, reason: '$error');
+        expect(f.message, contains('ulaşılamıyor'));
+      }
+    });
+
+    test('TLS: sertifika doğrulanamadı → güvenli bağlantı hatası (atlanmaz)', () {
+      for (final error in [
+        const HandshakeException('CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate'),
+        const CertificateException('kötü sertifika'),
+        const TlsException('el sıkışması'),
+      ]) {
+        final f = describeConnectError(error);
+        expect(f.kind, ConnectionFailureKind.tls, reason: '$error');
+        expect(f.message, contains('Güvenli bağlantı kurulamadı'));
+        expect(f.message, contains('tarih ve saat'));
+      }
+    });
+
+    test('sunucunun HTTP reddi: 503 dolu, 429 hız sınırı, diğerleri kodla', () {
+      expect(describeConnectError(const WebSocketException('not upgraded', 503)).message, contains('dolu'));
+      expect(describeConnectError(const WebSocketException('not upgraded', 429)).message, contains('Bir dakika'));
+      final other = describeConnectError(const WebSocketException('not upgraded', 403));
+      expect(other.kind, ConnectionFailureKind.rejected);
+      expect(other.httpStatus, 403);
+      expect(other.message, contains('HTTP 403'));
+    });
+
+    test('zaman aşımı ve web_socket_channel sarmalı açılır', () {
+      expect(describeConnectError(TimeoutException('tcp')).kind, ConnectionFailureKind.timeout);
+      final wrapped = WebSocketChannelException.from(
+          const SocketException("Failed host lookup: 'denge.melihugur.com'"));
+      expect(describeConnectError(wrapped).kind, ConnectionFailureKind.offline);
+      final wrappedTls = WebSocketChannelException.from(const HandshakeException('CERTIFICATE_VERIFY_FAILED'));
+      expect(describeConnectError(wrappedTls).kind, ConnectionFailureKind.tls);
+    });
   });
 }

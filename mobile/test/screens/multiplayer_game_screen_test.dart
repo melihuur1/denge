@@ -86,7 +86,10 @@ void main() {
   }
 
   Future<void> connect(WidgetTester tester, String welcome) async {
-    await tapKey(tester, 'mp-connect-button');
+    // Aşama 8.5: bağlantı ekranı açılınca kendiliğinden bağlanır; bağlı değilse
+    // (ör. arka plandan dönüş) kullanıcı "Bağlan"a basar.
+    await tester.pump();
+    if (find.byKey(const Key('mp-connect-button')).evaluate().isNotEmpty) await tapKey(tester, 'mp-connect-button');
     t().open();
     await serve(tester, fx.raw(welcome));
     await reply(tester, 'level_list');

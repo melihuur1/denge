@@ -1,7 +1,11 @@
+import 'dart:io' show SocketException;
+
 import 'package:denge/multiplayer/models/room_models.dart';
 import 'package:denge/multiplayer/models/round_models.dart';
 import 'package:denge/multiplayer/multiplayer_controller.dart';
 import 'package:denge/network/denge_connection.dart';
+import 'package:denge/network/server_endpoint.dart';
+import 'package:denge/platform/device_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show AppLifecycleState;
 
@@ -352,7 +356,7 @@ void main() {
     await flush();
     expect(c.connectionStatus, DengeConnectionStatus.error);
     expect(c.room, isNull);
-    expect(c.connectionError, contains('Sunucu kapandı'));
+    expect(c.connectionError, contains('Bağlantı kesildi'));
     expect(c.canConnect, isTrue);
   });
 
@@ -362,6 +366,54 @@ void main() {
     expect(c.error, contains('ws://'));
     expect(h.connector.created, isEmpty);
     expect(c.connectionStatus, DengeConnectionStatus.disconnected);
+  });
+
+  // Aşama 8.5: release politikası (canlı sunucu varsayılan, şifresiz ws:// yok).
+  test('release politikasında varsayılan canlı sunucu; ws:// hiçbir yoldan açılmaz', () {
+    final connector = FakeConnector();
+    final c = MultiplayerController(
+      connector: connector.call,
+      timerFactory: FakeTimers().call,
+      addressBook: ServerAddressBook(deviceKind: DeviceKind.emulator, configuredAddress: '', releaseMode: true),
+    );
+    addTearDown(c.dispose);
+    expect(c.address, kProductionServerAddress);
+    expect(c.usesProductionServer, isTrue);
+    expect(c.allowsInsecureAddress, isFalse);
+    expect(c.allowsCustomAddress, isFalse);
+    expect(c.autoConnect, isTrue, reason: 'kullanıcı Bağlan’a basmaz');
+
+    expect(c.connect('ws://10.0.2.2:8080/ws'), contains('wss://'));
+    expect(connector.created, isEmpty);
+    expect(c.connectionStatus, DengeConnectionStatus.disconnected);
+
+    expect(c.connect(), isNull);
+    expect(connector.created, hasLength(1));
+    expect(connector.last.uri, Uri.parse('wss://denge.melihugur.com/ws'));
+  });
+
+  test('geliştirici politikası yerel ws:// sunucuya izin verir', () {
+    final connector = FakeConnector();
+    final c = MultiplayerController(
+      connector: connector.call,
+      timerFactory: FakeTimers().call,
+      addressBook: ServerAddressBook(deviceKind: DeviceKind.emulator, configuredAddress: '', releaseMode: false),
+    );
+    addTearDown(c.dispose);
+    expect(c.address, kEmulatorServerAddress);
+    expect(c.allowsInsecureAddress, isTrue);
+    expect(c.connect(), isNull);
+    expect(connector.last.uri.scheme, 'ws');
+  });
+
+  test('bağlantı hatasının türü arayüze açılır (internet yok)', () async {
+    final c = h.controller;
+    c.connect();
+    h.t.failToConnect(const SocketException("Failed host lookup: 'denge.melihugur.com'"));
+    await flush();
+    expect(c.connectionStatus, DengeConnectionStatus.error);
+    expect(c.connectionFailureKind, ConnectionFailureKind.offline);
+    expect(c.connectionError, contains('İnternete bağlanılamıyor'));
   });
 
   group('yaşam döngüsü', () {

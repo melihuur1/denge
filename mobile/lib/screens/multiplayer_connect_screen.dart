@@ -8,9 +8,16 @@ import '../network/protocol.dart';
 import '../network/server_endpoint.dart';
 import 'room_code_input.dart';
 
-/// Bağlantı ekranı (Aşama 4.1): bağlantı durumu, oda kurma ve koda göre
-/// katılma; sunucu adresi ikincil "Sunucu ayarları" bölümündedir. Oda
-/// işlemleri yalnızca bağlantı hazırken (welcome alındıktan sonra) etkindir.
+/// Bağlantı ekranı (Aşama 4.1; Aşama 8.5'te sadeleştirildi).
+///
+/// - Ekran açılınca sunucuya kendiliğinden bağlanılır (release derlemede canlı
+///   sunucu); kullanıcı adres girmez, "Bağlan"a basmaz. Kullanıcı yalnızca oda
+///   kurar ya da oda koduyla katılır.
+/// - Bağlantı durumu üstte kısa bir kartta; hata olursa nedeni (internet yok,
+///   sunucuya ulaşılamıyor, güvenli bağlantı kurulamadı…) ve "Tekrar Dene".
+/// - Sunucu adresi yalnızca geliştirici derlemelerinde, ikincil "Sunucu
+///   ayarları" bölümündedir (canlı sunucu / emülatörde yerel sunucu / elle adres).
+/// - Oda işlemleri yalnızca bağlantı hazırken (welcome alındıktan sonra) etkindir.
 class MultiplayerConnectScreen extends StatefulWidget {
   const MultiplayerConnectScreen({super.key, required this.controller});
 
@@ -24,8 +31,7 @@ class _MultiplayerConnectScreenState extends State<MultiplayerConnectScreen> {
   late final TextEditingController _address = TextEditingController(text: widget.controller.address);
   final TextEditingController _code = TextEditingController();
 
-  /// Adres ilk açılışta boşsa (fiziksel cihaz, bilinen adres yok) ayarlar açık.
-  late bool _serverOpen = widget.controller.address.trim().isEmpty;
+  bool _serverOpen = false;
   String? _addressError;
 
   /// Son bağlanma denemesi bir hatadan sonra mı başlatıldı ("yeniden deneniyor").
@@ -38,6 +44,7 @@ class _MultiplayerConnectScreenState extends State<MultiplayerConnectScreen> {
     super.initState();
     _address.addListener(_onAddressChanged);
     _code.addListener(_onCodeChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoConnect());
   }
 
   @override
@@ -53,20 +60,41 @@ class _MultiplayerConnectScreenState extends State<MultiplayerConnectScreen> {
 
   void _onCodeChanged() => setState(() {});
 
+  /// Ekran açılışında bir kez: bağlı değilsek ve kullanıcıya gösterilen bir
+  /// bildirim yoksa (ör. "yeniden bağlanmadan vazgeçildi") bağlan.
+  void _autoConnect() {
+    if (!mounted || !_c.autoConnect) return;
+    if (_c.connectionStatus != DengeConnectionStatus.disconnected || !_c.canConnect) return;
+    if (_c.notice != null) return;
+    _connect();
+  }
+
   void _connect() {
     FocusScope.of(context).unfocus();
     final retry = _c.connectionStatus == DengeConnectionStatus.error;
-    final error = _c.connect(_address.text);
+    // Release derlemede adres alanı yoktur: kontrolcünün (canlı) adresi kullanılır.
+    final error = _c.connect(_c.allowsCustomAddress ? _address.text : null);
     setState(() {
       _addressError = error;
       _retrying = error == null && retry;
-      if (error != null) _serverOpen = true;
+      if (error != null && _c.allowsCustomAddress) _serverOpen = true;
     });
   }
 
-  void _join() {
-    FocusScope.of(context).unfocus();
-    _c.joinRoom(_code.text);
+  /// Geliştirici ayarları: alandaki adrese geçer (bağlıysa önce bağlantıyı kapatır).
+  void _applyAddress() {
+    final parsed = parseServerAddress(_address.text, allowInsecure: _c.allowsInsecureAddress);
+    if (!parsed.isValid) {
+      setState(() => _addressError = parsed.error);
+      return;
+    }
+    if (!_c.canConnect) _c.disconnect();
+    _connect();
+  }
+
+  void _pickAddress(String address) {
+    _address.text = address;
+    _applyAddress();
   }
 
   @override
@@ -94,13 +122,7 @@ class _MultiplayerConnectScreenState extends State<MultiplayerConnectScreen> {
             ),
             const SizedBox(height: DengeSpacing.sm),
           ],
-          _ConnectionCard(
-            controller: _c,
-            addressEmpty: _address.text.trim().isEmpty,
-            retrying: _retrying,
-            onConnect: _connect,
-            onOpenSettings: () => setState(() => _serverOpen = true),
-          ),
+          _ConnectionCard(controller: _c, retrying: _retrying, onConnect: _connect),
           const SizedBox(height: DengeSpacing.md),
           _CreateRoomCard(controller: _c),
           const SizedBox(height: DengeSpacing.sm),
@@ -123,18 +145,26 @@ class _MultiplayerConnectScreenState extends State<MultiplayerConnectScreen> {
               label: const Text('Bağlantıyı Yenile'),
             ),
           ],
-          const SizedBox(height: DengeSpacing.lg),
-          _ServerSettings(
-            controller: _c,
-            address: _address,
-            addressError: _addressError,
-            open: _serverOpen || status == DengeConnectionStatus.error,
-            onToggle: () => setState(() => _serverOpen = !_serverOpen),
-            onConnect: _connect,
-          ),
+          if (_c.allowsCustomAddress) ...[
+            const SizedBox(height: DengeSpacing.lg),
+            _ServerSettings(
+              controller: _c,
+              address: _address,
+              addressError: _addressError,
+              open: _serverOpen,
+              onToggle: () => setState(() => _serverOpen = !_serverOpen),
+              onApply: _applyAddress,
+              onPick: _pickAddress,
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  void _join() {
+    FocusScope.of(context).unfocus();
+    _c.joinRoom(_code.text);
   }
 }
 
@@ -144,21 +174,27 @@ DengeNoticeTone _toneOf(NoticeKind kind) => switch (kind) {
       NoticeKind.warning => DengeNoticeTone.warning,
     };
 
-/// Bağlantı durumu ve tek ana bağlantı eylemi.
+/// Bağlantı durumu; yalnızca bağlı değilken veya hatada tek bir eylem.
 class _ConnectionCard extends StatelessWidget {
   const _ConnectionCard({
     required this.controller,
-    required this.addressEmpty,
     required this.retrying,
     required this.onConnect,
-    required this.onOpenSettings,
   });
 
   final MultiplayerController controller;
-  final bool addressEmpty;
   final bool retrying;
   final VoidCallback onConnect;
-  final VoidCallback onOpenSettings;
+
+  /// Geliştirici derlemesinde, canlı olmayan bir adreste ek ipucu.
+  String? _developerHint(MultiplayerController c) {
+    if (!c.allowsCustomAddress || c.usesProductionServer) return null;
+    return switch (c.connectionFailureKind) {
+      ConnectionFailureKind.unreachable || ConnectionFailureKind.timeout || ConnectionFailureKind.closed =>
+        'Sunucu adresini kontrol et; yerel sunucu için telefon ve bilgisayar aynı ağda olmalı.',
+      _ => null,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -179,14 +215,13 @@ class _ConnectionCard extends StatelessWidget {
     switch (status) {
       case DengeConnectionStatus.disconnected:
         detail = Text(
-          addressEmpty
-              ? 'Önce Sunucu ayarları bölümünden sunucu adresini gir.'
-              : 'Oda kurmak veya bir odaya katılmak için sunucuya bağlan.',
+          'Oda kurmak veya bir odaya katılmak için sunucuya bağlan.',
           style: text.bodyMedium?.copyWith(color: DengeColors.textSecondary),
         );
       case DengeConnectionStatus.connecting:
         detail = Text(
-          c.address,
+          c.allowsCustomAddress ? c.address : 'Oyun sunucusuna bağlanılıyor; birkaç saniye sürebilir.',
+          key: const Key('mp-connecting-detail'),
           style: text.bodySmall,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -198,30 +233,30 @@ class _ConnectionCard extends StatelessWidget {
           style: text.bodyMedium?.copyWith(color: DengeColors.textSecondary),
         );
       case DengeConnectionStatus.error:
+        final hint = _developerHint(c);
         detail = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (failure != null)
               Text(failure, key: const Key('mp-connection-error'), style: text.bodyMedium),
-            const SizedBox(height: DengeSpacing.xxs),
-            Text(
-              'Sunucu adresini kontrol et; telefon ve sunucu aynı ağda olmalı.',
-              style: text.bodySmall,
-            ),
+            if (hint != null) ...[
+              const SizedBox(height: DengeSpacing.xxs),
+              Text(hint, key: const Key('mp-connection-hint'), style: text.bodySmall),
+            ],
           ],
         );
     }
 
-    final Widget action = switch (status) {
+    final Widget? action = switch (status) {
       DengeConnectionStatus.disconnected => FilledButton.icon(
           key: const Key('mp-connect-button'),
-          onPressed: addressEmpty ? null : onConnect,
+          onPressed: onConnect,
           icon: const Icon(Icons.link_rounded),
           label: const Text('Bağlan'),
         ),
       DengeConnectionStatus.error => FilledButton.icon(
           key: const Key('mp-connect-button'),
-          onPressed: addressEmpty ? null : onConnect,
+          onPressed: onConnect,
           icon: const Icon(Icons.refresh_rounded),
           label: const Text('Tekrar Dene'),
         ),
@@ -231,13 +266,7 @@ class _ConnectionCard extends StatelessWidget {
           icon: const Icon(Icons.close_rounded),
           label: const Text('Vazgeç'),
         ),
-      DengeConnectionStatus.connected => TextButton.icon(
-          key: const Key('mp-disconnect-button'),
-          onPressed: c.disconnect,
-          icon: const Icon(Icons.link_off_rounded, size: 20),
-          label: const Text('Bağlantıyı Kes'),
-          style: TextButton.styleFrom(foregroundColor: DengeColors.textSecondary),
-        ),
+      DengeConnectionStatus.connected => null,
     };
 
     return DengeCard(
@@ -257,18 +286,9 @@ class _ConnectionCard extends StatelessWidget {
           ),
           const SizedBox(height: DengeSpacing.xxs),
           detail,
-          const SizedBox(height: DengeSpacing.sm),
-          if (status == DengeConnectionStatus.connected)
-            Align(alignment: AlignmentDirectional.centerStart, child: action)
-          else
+          if (action != null) ...[
+            const SizedBox(height: DengeSpacing.sm),
             action,
-          if (addressEmpty && status == DengeConnectionStatus.disconnected) ...[
-            const SizedBox(height: DengeSpacing.xxs),
-            TextButton(
-              key: const Key('mp-open-server-settings'),
-              onPressed: onOpenSettings,
-              child: const Text('Sunucu adresini gir'),
-            ),
           ],
         ],
       ),
@@ -375,7 +395,9 @@ class _JoinRoomCard extends StatelessWidget {
           if (!c.isConnected) ...[
             const SizedBox(height: DengeSpacing.xs),
             Text(
-              'Oda işlemleri için önce sunucuya bağlan.',
+              c.connectionStatus == DengeConnectionStatus.connecting
+                  ? 'Sunucuya bağlanılınca oda işlemleri açılır.'
+                  : 'Oda işlemleri için sunucu bağlantısı gerekli.',
               key: const Key('mp-room-hint'),
               style: text.bodySmall,
             ),
@@ -386,7 +408,7 @@ class _JoinRoomCard extends StatelessWidget {
   }
 }
 
-/// İkincil bölüm: sunucu adresi, kaynağı ve geliştirici bilgisi.
+/// Yalnızca geliştirici derlemelerinde: sunucu adresi, kaynağı ve hızlı seçim.
 class _ServerSettings extends StatelessWidget {
   const _ServerSettings({
     required this.controller,
@@ -394,7 +416,8 @@ class _ServerSettings extends StatelessWidget {
     required this.addressError,
     required this.open,
     required this.onToggle,
-    required this.onConnect,
+    required this.onApply,
+    required this.onPick,
   });
 
   final MultiplayerController controller;
@@ -402,24 +425,26 @@ class _ServerSettings extends StatelessWidget {
   final String? addressError;
   final bool open;
   final VoidCallback onToggle;
-  final VoidCallback onConnect;
+  final VoidCallback onApply;
+  final void Function(String address) onPick;
 
   /// Alandaki adresin kaynağı; kullanıcı değiştirdiyse `null`.
   ServerAddressSource? _source() {
+    final current = address.text.trim();
     final book = controller.addressBook;
-    if (book == null) return null;
-    final initial = book.initial;
-    return address.text.trim() == initial.address ? initial.source : null;
+    if (book != null && current == book.initial.address) return book.initial.source;
+    if (current == kProductionServerAddress) return ServerAddressSource.production;
+    return null;
   }
 
   String _sourceText(ServerAddressSource? source) => switch (source) {
         ServerAddressSource.remembered => 'Bu oturumda en son bu adrese bağlanıldı.',
         ServerAddressSource.configured => 'Uygulamanın yapılandırılmış sunucu adresi.',
         ServerAddressSource.emulator =>
-          'Android emülatörü adresi: bilgisayardaki sunucuya bağlanır. Fiziksel telefonda çalışmaz.',
-        ServerAddressSource.none || null =>
-          'Bilgisayarındaki Denge sunucusunun yerel ağ adresini gir: '
-              'ws://<bilgisayar-IP>:<port>/ws. Telefon ile bilgisayar aynı Wi‑Fi ağında olmalı.',
+          'Android emülatörü adresi: bilgisayardaki yerel sunucuya bağlanır. Fiziksel telefonda çalışmaz.',
+        ServerAddressSource.production => 'Canlı Denge sunucusu (wss://, TLS sertifikası doğrulanır).',
+        null => 'Yerel sunucu için ws://<bilgisayar-IP>:<port>/ws gir. '
+            'Telefon ile bilgisayar aynı Wi‑Fi ağında olmalı.',
       };
 
   @override
@@ -430,6 +455,8 @@ class _ServerSettings extends StatelessWidget {
     final source = _source();
     final playerId = c.playerId;
     final book = c.addressBook;
+    // Odadayken sunucu değiştirilemez; bağlanırken değiştirmek denemeyi iptal edip yenisini başlatır.
+    final editable = !c.hasSession;
     return DengeCard(
       key: const Key('mp-server-settings'),
       color: DengeColors.surfaceLow,
@@ -462,6 +489,10 @@ class _ServerSettings extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          Text(
+                            'Yalnızca geliştirici derlemesinde',
+                            style: text.labelSmall?.copyWith(color: DengeColors.textMuted),
+                          ),
                         ],
                       ),
                     ),
@@ -480,10 +511,30 @@ class _ServerSettings extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Wrap(
+                    spacing: DengeSpacing.xs,
+                    runSpacing: DengeSpacing.xs,
+                    children: [
+                      ActionChip(
+                        key: const Key('mp-server-production'),
+                        avatar: const Icon(Icons.public_rounded, size: 18),
+                        label: const Text('Canlı sunucu'),
+                        onPressed: editable ? () => onPick(kProductionServerAddress) : null,
+                      ),
+                      if (book != null && book.deviceKind.isEmulator)
+                        ActionChip(
+                          key: const Key('mp-server-local'),
+                          avatar: const Icon(Icons.computer_rounded, size: 18),
+                          label: const Text('Bu bilgisayar'),
+                          onPressed: editable ? () => onPick(kEmulatorServerAddress) : null,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: DengeSpacing.sm),
                   TextField(
                     key: const Key('mp-address-field'),
                     controller: address,
-                    enabled: c.canConnect,
+                    enabled: editable,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.go,
                     autocorrect: false,
@@ -496,7 +547,7 @@ class _ServerSettings extends StatelessWidget {
                       border: const OutlineInputBorder(),
                       isDense: true,
                     ),
-                    onSubmitted: (_) => onConnect(),
+                    onSubmitted: (_) => onApply(),
                   ),
                   const SizedBox(height: DengeSpacing.xs),
                   Text(_sourceText(source), key: const Key('mp-address-help'), style: text.bodySmall),
@@ -507,6 +558,16 @@ class _ServerSettings extends StatelessWidget {
                       style: text.bodySmall?.copyWith(color: DengeColors.warning),
                     ),
                   ],
+                  const SizedBox(height: DengeSpacing.xs),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      key: const Key('mp-server-apply'),
+                      onPressed: editable ? onApply : null,
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      label: const Text('Bu adrese bağlan'),
+                    ),
+                  ),
                   if (playerId != null) ...[
                     const SizedBox(height: DengeSpacing.xs),
                     Text(

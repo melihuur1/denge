@@ -248,6 +248,7 @@ class MultiplayerController extends ChangeNotifier {
     Duration connectTimeout = const Duration(seconds: 8),
     Duration requestTimeout = const Duration(seconds: 5),
     this.reconnectPolicy = const ReconnectPolicy(),
+    this.autoConnect = true,
     void Function(String message)? log,
   })  : _addressBook = addressBook,
         _address = initialAddress ?? addressBook?.initial.address ?? kDefaultServerAddress,
@@ -271,6 +272,18 @@ class MultiplayerController extends ChangeNotifier {
   final Duration Function() _clock;
   final void Function(String message) _log;
   final ReconnectPolicy reconnectPolicy;
+
+  /// Bağlantı ekranı açılınca sunucuya kendiliğinden bağlanılsın mı (Aşama
+  /// 8.5: kullanıcı "Bağlan"a basmaz). Yalnızca bağlantı sonrası akışı
+  /// sınayan testler kapatır.
+  final bool autoConnect;
+
+  /// Şifresiz `ws://` bağlantısına izin var mı: adres defteri varsa onun
+  /// politikası, yoksa derleme türü (release'te asla).
+  bool get allowsInsecureAddress => _addressBook?.allowsInsecure ?? !kReleaseMode;
+
+  /// Kullanıcı sunucu adresini değiştirebilir mi (yalnızca geliştirici derlemeleri).
+  bool get allowsCustomAddress => _addressBook?.allowsCustomAddress ?? !kReleaseMode;
 
   /// En güncel kabul edilen snapshot. Snapshot'lar 30 Hz geldiği için ana
   /// [notifyListeners] yalnızca evre veya duraklama değişiminde tetiklenir;
@@ -353,6 +366,12 @@ class MultiplayerController extends ChangeNotifier {
 
   /// Son bağlantı hatası (Türkçe).
   String? get connectionError => _connection.failure?.message;
+
+  /// Son bağlantı hatasının türü (ör. internet yok, sunucuya ulaşılamıyor).
+  ConnectionFailureKind? get connectionFailureKind => _connection.failure?.kind;
+
+  /// Bağlanılan (veya bağlanılacak) adres canlı sunucu mu.
+  bool get usesProductionServer => _address == kProductionServerAddress;
 
   List<LevelSummary> get levels => _levels;
   RoomInfo? get room => _room;
@@ -562,7 +581,8 @@ class MultiplayerController extends ChangeNotifier {
   String? connect([String? address]) {
     if (_disposed) return null;
     final text = address ?? _address;
-    final parsed = parseServerAddress(text);
+    // Aşama 8.5: release derlemede şifresiz ws:// hiçbir yoldan açılmaz.
+    final parsed = parseServerAddress(text, allowInsecure: allowsInsecureAddress);
     if (!parsed.isValid) {
       _error = parsed.error;
       _notify();

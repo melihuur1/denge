@@ -117,6 +117,18 @@ void main() {
       }
       expect(parseServerAddress('ws://${'a' * 600}').error, contains('uzun'));
     });
+
+    test('güvenli kip (release, Aşama 8.5): yalnızca wss://, şifresiz ws:// reddedilir', () {
+      final insecure = parseServerAddress('ws://10.0.2.2:8080/ws', allowInsecure: false);
+      expect(insecure.isValid, isFalse);
+      expect(insecure.error, contains('wss://'));
+      expect(parseServerAddress('WS://denge.melihugur.com/ws', allowInsecure: false).isValid, isFalse);
+      expect(parseServerAddress('wss://denge.melihugur.com/ws', allowInsecure: false).isValid, isTrue);
+      // Diğer kurallar güvenli kipte de geçerli.
+      expect(parseServerAddress('https://denge.melihugur.com/ws', allowInsecure: false).error, contains('ws://'));
+      // Varsayılan (geliştirici) davranış değişmedi.
+      expect(parseServerAddress('ws://10.0.2.2:8080/ws').isValid, isTrue);
+    });
   });
 
   test('oda kodu sunucu gibi normalleştirilir ve denetlenir', () {

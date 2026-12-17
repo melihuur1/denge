@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/status.dart' as ws_status;
 
@@ -63,11 +64,20 @@ class WebSocketChannelTransport implements SocketTransport {
   }
 
   /// [uri] adresine bağlanır. TCP bağlantısı [connectTimeout] ile sınırlıdır.
+  ///
+  /// TLS: `HttpClient` varsayılanı kullanılır; sertifika zinciri ve ana makine
+  /// adı sistemin güvenilen kök sertifikalarıyla doğrulanır. Doğrulamayı
+  /// atlayan `badCertificateCallback` bilerek tanımlanmaz (Aşama 8.5).
+  /// Release derlemede yalnızca `wss://` açılır (ikinci savunma hattı; asıl
+  /// denetim adres doğrulamasındadır).
   factory WebSocketChannelTransport.connect(
     Uri uri,
     Duration connectTimeout, {
     Duration? pingInterval = kClientPingInterval,
   }) {
+    if (kReleaseMode && uri.scheme != 'wss') {
+      throw ArgumentError('Release derlemede yalnızca wss:// bağlantısına izin verilir.');
+    }
     final client = HttpClient()..connectionTimeout = connectTimeout;
     final channel = IOWebSocketChannel.connect(
       uri,

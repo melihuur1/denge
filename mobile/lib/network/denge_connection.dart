@@ -14,6 +14,9 @@
 //   akış kapanışına dönüşür ve `error` durumu olarak bildirilir.
 
 import 'dart:async';
+import 'dart:io';
+
+import 'package:web_socket_channel/web_socket_channel.dart' show WebSocketChannelException;
 
 import 'protocol.dart';
 import 'server_message.dart';
@@ -34,8 +37,20 @@ enum ConnectionFailureKind {
   /// Bağlantı veya `welcome` süresinde tamamlanmadı.
   timeout,
 
-  /// Sunucuya ulaşılamadı (ret, DNS, ağ).
+  /// Cihazın internet bağlantısı yok gibi görünüyor (ad çözümlenemedi, ağ
+  /// erişilemez). Aşama 8.5.
+  offline,
+
+  /// İnternet var ama sunucuya ulaşılamadı (ret, sıfırlama, yol yok).
   unreachable,
+
+  /// Güvenli bağlantı kurulamadı (TLS el sıkışması / sertifika doğrulaması).
+  /// Doğrulama hiçbir koşulda atlanmaz. Aşama 8.5.
+  tls,
+
+  /// Sunucu WebSocket yükseltmesini HTTP durumuyla reddetti (503 dolu,
+  /// 429 hız sınırı…). Aşama 8.5.
+  rejected,
 
   /// Sunucu bağlantıyı kapattı veya bağlantı koptu.
   closed,
@@ -46,11 +61,68 @@ enum ConnectionFailureKind {
 
 /// Son bağlantı hatası; [message] kullanıcıya gösterilecek Türkçe metindir.
 class ConnectionFailure {
-  const ConnectionFailure(this.kind, this.message, {this.closeCode});
+  const ConnectionFailure(this.kind, this.message, {this.closeCode, this.httpStatus});
 
   final ConnectionFailureKind kind;
   final String message;
   final int? closeCode;
+
+  /// [ConnectionFailureKind.rejected] için sunucunun HTTP durum kodu.
+  final int? httpStatus;
+}
+
+const String _timeoutMessage =
+    'Sunucu zamanında yanıt vermedi. İnternet bağlantını kontrol edip tekrar dene.';
+
+/// Bağlantı kurulurken oluşan hatayı kullanıcıya gösterilecek nedene çevirir
+/// (Aşama 8.5). `WebSocketChannelException` içindeki asıl hata açılır.
+ConnectionFailure describeConnectError(Object error) {
+  var e = error;
+  if (e is WebSocketChannelException && e.inner != null) e = e.inner!;
+  if (e is TimeoutException) {
+    return const ConnectionFailure(ConnectionFailureKind.timeout, _timeoutMessage);
+  }
+  // HandshakeException ve CertificateException de TlsException'dır.
+  if (e is TlsException) {
+    return const ConnectionFailure(
+      ConnectionFailureKind.tls,
+      'Güvenli bağlantı kurulamadı: sunucunun sertifikası doğrulanamadı. '
+      'Cihazın tarih ve saatinin doğru olduğunu kontrol et.',
+    );
+  }
+  if (e is WebSocketException) {
+    final status = e.httpStatusCode;
+    final message = switch (status) {
+      503 => 'Sunucu şu anda dolu. Biraz sonra tekrar dene.',
+      429 => 'Kısa sürede çok fazla bağlantı denendi. Bir dakika bekleyip tekrar dene.',
+      null => 'Sunucu bağlantıyı kabul etmedi.',
+      _ => 'Sunucu bağlantıyı kabul etmedi (HTTP $status).',
+    };
+    return ConnectionFailure(ConnectionFailureKind.rejected, message, httpStatus: status);
+  }
+  if (e is SocketException && _looksOffline(e)) {
+    return const ConnectionFailure(
+      ConnectionFailureKind.offline,
+      'İnternete bağlanılamıyor. Wi‑Fi veya mobil verinin açık olduğunu kontrol edip tekrar dene.',
+    );
+  }
+  return const ConnectionFailure(
+    ConnectionFailureKind.unreachable,
+    'Oyun sunucusuna ulaşılamıyor. Sunucu geçici olarak kapalı olabilir; biraz sonra tekrar dene.',
+  );
+}
+
+/// Ad çözümlenemedi veya ağ erişilemez: cihazın internet bağlantısı yok.
+/// Android errno: 101 ENETUNREACH; getaddrinfo: 7 EAI_NODATA, 8 EAI_NONAME.
+bool _looksOffline(SocketException e) {
+  final text = '${e.message} ${e.osError?.message ?? ''}'.toLowerCase();
+  if (text.contains('failed host lookup') ||
+      text.contains('no address associated with hostname') ||
+      text.contains('network is unreachable')) {
+    return true;
+  }
+  final code = e.osError?.errorCode;
+  return code == 101 || code == 7 || code == 8;
 }
 
 enum RequestFailureKind {
@@ -208,8 +280,7 @@ class DengeConnection {
         epoch,
         const ConnectionFailure(
           ConnectionFailureKind.timeout,
-          'Bağlantı zaman aşımına uğradı. Sunucunun çalıştığını ve adresi '
-          'kontrol edin.',
+          _timeoutMessage,
         ),
       );
     });
@@ -420,22 +491,11 @@ class DengeConnection {
     onStatusChanged?.call();
   }
 
-  static ConnectionFailure _failureFor(Object error) {
-    if (error is TimeoutException) {
-      return const ConnectionFailure(
-        ConnectionFailureKind.timeout,
-        'Bağlantı zaman aşımına uğradı. Sunucunun çalıştığını ve adresi '
-        'kontrol edin.',
-      );
-    }
-    return const ConnectionFailure(
-      ConnectionFailureKind.unreachable,
-      'Sunucuya bağlanılamadı. Adresi ve sunucunun çalıştığını kontrol edin.',
-    );
-  }
+  static ConnectionFailure _failureFor(Object error) => describeConnectError(error);
 
   static String _closeMessage(int? code) => switch (code) {
-        1001 => 'Sunucu kapandı (bağlantı sonlandırıldı).',
+        // 1001: sunucu kapanışı veya istemci ping'inin yanıtsız kalması (sessiz ağ kopması).
+        1001 => 'Bağlantı kesildi: sunucu yeniden başlıyor olabilir ya da ağ bağlantısı koptu.',
         1008 => 'Sunucu bağlantıyı kapattı: çok fazla mesaj gönderildi.',
         1009 => 'Sunucu bağlantıyı kapattı: mesaj çok büyük.',
         1013 => 'Sunucu dolu; daha sonra yeniden deneyin.',

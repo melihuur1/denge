@@ -4,6 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/denge_theme.dart';
 import '../multiplayer/multiplayer_controller.dart';
+import '../network/denge_connection.dart' show ConnectionFailureKind;
+
+/// Son bağlantı denemesinin nedeni kullanıcıya açıklanmalı mı (Aşama 8.5).
+String? _reasonOf(MultiplayerController c) => switch (c.connectionFailureKind) {
+      ConnectionFailureKind.offline => 'İnternet bağlantısı yok gibi görünüyor; bağlantı gelince yeniden denenir.',
+      ConnectionFailureKind.tls => 'Güvenli bağlantı kurulamadı; cihazın tarih ve saatini kontrol et.',
+      _ => null,
+    };
 
 /// Bağlantı durumu bandı (Aşama 3.4B): kendi bağlantımızın kurtarılması ve
 /// diğer oyuncunun bağlantı kaybı.
@@ -68,14 +76,16 @@ class _ConnectionStateBannerState extends State<ConnectionStateBanner> {
     final c = _c;
     if (c.isReconnecting) {
       final next = c.nextReconnectIn;
+      final reason = _reasonOf(c);
+      final attempt = next != null && next > Duration.zero
+          ? 'Deneme ${c.reconnectAttempt} · sonraki deneme ${(next.inMilliseconds / 1000).ceil()} sn sonra'
+          : 'Deneme ${c.reconnectAttempt == 0 ? 1 : c.reconnectAttempt}';
       return _Panel(
         key: const Key('mp-reconnect-banner'),
         color: DengeColors.warning,
         busy: true,
         title: 'Bağlantı kesildi. Yeniden bağlanılıyor…',
-        detail: next != null && next > Duration.zero
-            ? 'Deneme ${c.reconnectAttempt} · sonraki deneme ${(next.inMilliseconds / 1000).ceil()} sn sonra'
-            : 'Deneme ${c.reconnectAttempt == 0 ? 1 : c.reconnectAttempt}',
+        detail: reason == null ? attempt : '$reason\n$attempt',
         actions: [
           TextButton(
             key: const Key('mp-reconnect-cancel'),
@@ -90,7 +100,10 @@ class _ConnectionStateBannerState extends State<ConnectionStateBanner> {
         key: const Key('mp-reconnect-failed'),
         color: DengeColors.danger,
         title: 'Sunucuya yeniden bağlanılamadı.',
-        detail: 'Oda oturumu bellekte; sunucu yerinizi kısa bir süre daha tutuyor olabilir.',
+        detail: [
+          ?_reasonOf(c),
+          'Oda oturumu bellekte; sunucu yerinizi kısa bir süre daha tutuyor olabilir.',
+        ].join('\n'),
         actions: [
           FilledButton.tonal(
             key: const Key('mp-reconnect-retry'),
