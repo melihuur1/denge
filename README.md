@@ -1,6 +1,7 @@
 # Denge
 
 [![CI](https://github.com/melihuur1/denge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/melihuur1/denge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/melihuur1/denge)](https://github.com/melihuur1/denge/releases/latest)
 
 **Two phones, one ball.** Denge (Turkish for *balance*) is a cooperative, real-time maze game
 for two Android phones. Both players steer the **same** ball through a maze, but each one
@@ -17,8 +18,28 @@ server that talk over a versioned WebSocket protocol.
 > live server** with the production-signed APK, one on mobile data and one on Wi-Fi; one person
 > held both phones (see [Physical device testing](#physical-device-testing)). A capacity test with
 > **100 automated players** (50 rooms) passed on the live server (see
-> [Capacity test](#capacity-test)). The production-signed release APK (1.0.0) is ready but has
-> **not** been published yet. See [Status and limitations](#status-and-limitations).
+> [Capacity test](#capacity-test)). The production-signed APK is published as
+> [**v1.0.0**](https://github.com/melihuur1/denge/releases/tag/v1.0.0) on GitHub Releases (see
+> [Download](#download)). See [Status and limitations](#status-and-limitations).
+
+## Download
+
+[**Denge v1.0.0**](https://github.com/melihuur1/denge/releases/tag/v1.0.0) is the first public
+release. It is a production-signed APK for Android 7.0 or later. You need two phones, one for
+each player.
+
+- **Direct download:**
+  [`denge-1.0.0.apk`](https://github.com/melihuur1/denge/releases/download/v1.0.0/denge-1.0.0.apk)
+  (49.3 MB).
+- **SHA-256:** `5cb636bceeecb1f9cb39fc6aa0778ef844835cb151e589e3ce1e19ad06d3c703`. The same value
+  is in
+  [`denge-1.0.0.apk.sha256`](https://github.com/melihuur1/denge/releases/download/v1.0.0/denge-1.0.0.apk.sha256).
+- **Signing certificate:** `CN=Denge, O=melihuur1`, SHA-256 `B5:98:13:10:…:D4:48:B6:1E`. The full
+  fingerprint is in the release notes and in
+  [mobile/docs/android-release-signing.md](mobile/docs/android-release-signing.md).
+- **Installation and known limitations** are covered in the
+  [release notes](https://github.com/melihuur1/denge/releases/tag/v1.0.0). Installing from a file
+  on the phone has not been verified end to end yet.
 
 ## Screenshots
 
@@ -591,8 +612,8 @@ backend network. The game server's own process was not instrumented.
 - **Installing the APK from a file.** The test phones were set up with `adb install`. The on-phone
   flow has not been verified: allowing installs from an unknown source, and any Play Protect
   prompt.
-- **A published release.** The production-signed APK (1.0.0) is ready, but it has not been
-  published: there is no GitHub Release and no Play Store listing.
+- **A Play Store listing.** The APK is published only on
+  [GitHub Releases](https://github.com/melihuur1/denge/releases).
 
 **Known limitations**
 - Android only; iOS is not configured.

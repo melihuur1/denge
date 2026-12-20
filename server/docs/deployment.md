@@ -424,9 +424,10 @@ imzalı APK iki fiziksel telefonda canlı sunucuda birbirine karşı oynandı. T
 mobil veriyle, diğeri Wi-Fi ile bağlıydı. İki ağda da oyun ortasında yeniden bağlanma aynı
 turla sürdü. Ayrıntılar kök README'nin "Physical device testing" bölümünde.
 
-**Henüz yapılmadı (Aşama 8.7 itibarıyla):**
+**Henüz yapılmadı (Aşama 8.8 itibarıyla):**
 - İki ayrı kişiyle oynanabilirlik testi (Aşama 8.7'de iki telefonu tek kişi tuttu).
 - Android 7–12 fiziksel cihaz testi (gerçek cihazda yalnızca Android 13 ve 16 denendi).
 - Dosyadan APK kurulumu (bilinmeyen kaynak izni, Play Protect); test telefonlarına
   `adb install` ile kuruldu.
-- Yayın: üretim imzalı APK (1.0.0) hazır, ama GitHub Release veya mağaza yayını yok.
+- Mağaza (Google Play) yayını. Üretim imzalı APK yalnızca GitHub Release
+  [v1.0.0](https://github.com/melihuur1/denge/releases/tag/v1.0.0) olarak yayımlandı.
