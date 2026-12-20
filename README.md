@@ -13,11 +13,12 @@ server that talk over a versioned WebSocket protocol.
 > **Project status:** a working prototype. Everything described below is implemented and covered by
 > 843 automated tests (404 Flutter, 439 backend). The game server is deployed on a Linux server
 > and reachable over HTTPS/WSS (see [Live deployment](#live-deployment)). Release builds of the
-> app connect to it automatically; this was verified on the Android emulator against a scripted
-> second player. A capacity test with **100 automated players** (50 rooms) passed on the live
-> server (see [Capacity test](#capacity-test)). The game has **not** yet been played with two
-> physical phones, a physical phone has **not** yet been used against the live server, and the
-> app is **not** signed with a production key. See [Status and limitations](#status-and-limitations).
+> app connect to it automatically. **Two physical Android phones have played each other on the
+> live server** with the production-signed APK, one on mobile data and one on Wi-Fi; one person
+> held both phones (see [Physical device testing](#physical-device-testing)). A capacity test with
+> **100 automated players** (50 rooms) passed on the live server (see
+> [Capacity test](#capacity-test)). The production-signed release APK (1.0.0) is ready but has
+> **not** been published yet. See [Status and limitations](#status-and-limitations).
 
 ## Screenshots
 
@@ -335,8 +336,12 @@ flutter run
   `ws://<computer-LAN-IP>:<port>/ws`.
 - **To bake in another server address**, build with
   `--dart-define=DENGE_SERVER_URL=wss://example.com/ws`. Release builds ignore `ws://` addresses.
-- **APK signing.** `flutter build apk --release` works, but the APK is signed with the debug key.
-  It is suitable for testing only.
+- **Release APK signing.** Release builds are signed only with the project's production key; the
+  build stops instead of falling back to the debug key, and the password is never written to a
+  file in plain text. With the key in place, `mobile/tool/build_release_apk.ps1` builds one
+  universal APK and verifies it
+  (see [mobile/docs/android-release-signing.md](mobile/docs/android-release-signing.md)).
+  Without the key, use debug or profile builds (`flutter run`, `flutter build apk --debug`).
 
 ### Docker
 
@@ -399,6 +404,70 @@ commit, passed **821/821** tests:
 
 ## Physical device testing
 
+### Two phones on the live server
+
+On 21 December 2026 the production-signed release APK (1.0.0) was installed on two physical
+phones. The phones then played each other on the live server over two different internet
+connections. No bot took part.
+
+| Phone | Android | Display | Connection |
+| --- | --- | --- | --- |
+| POCO X8 Pro | 16 (HyperOS 3) | 120 Hz | Mobile data (4G LTE), Wi-Fi off |
+| Redmi Note 12 | 13 (MIUI 14) | 60 Hz | Wi-Fi (no SIM card) |
+
+**One person held and tilted both phones.** The session verifies the app, the network and the
+server on real hardware. It is not a playtest by two separate people; that has not been done yet.
+
+**Installation.** Both phones had an earlier debug-signed build. Android does not update an app
+signed with a different key, so that build was uninstalled first. The production APK was then
+installed with `adb install`. The APK read back from each phone had the same SHA-256 as the
+release file, and no Android, Play Protect or vendor security warning appeared. Installing from a
+file on the phone, the way a friend would, was not tested.
+
+| Check | Result |
+| --- | --- |
+| Start and connection | Cold start 0.66 s (POCO) and 0.73 s (Redmi); both connected to `wss://denge.melihugur.com/ws` on their own |
+| Room, calibration, ready | Room created on one phone and joined by code on the other; calibration and ready worked on both |
+| Level 1, win (POCO host/X, Redmi Y) | "You did it!" at 24.3 s on both phones |
+| Level 2, loss (same roles) | Ball steered into a hole on purpose; "You lost" at 9.9 s on both phones |
+| Level 3 (same roles) | Played to the end, including the mobile-data reconnect below; lost at 97.7 s |
+| Host leaves the room | The other phone showed "room closed: host left" and stayed connected to the server |
+| Level 1, win with roles swapped (Redmi host/X, POCO Y) | "You did it!" at 150.8 s, including the Wi-Fi reconnect below |
+| Both phones in agreement | In every round both phones showed the same result, time, ball position and role labels |
+| Frame rate during play (SurfaceFlinger) | POCO: 118.8–120.7 fps at 120 Hz; 2 slow frames over all rounds; longest gap 24.9 ms. Redmi: 58–59.9 fps at 60 Hz; one 67 ms hitch about 7 s after its Wi-Fi reconnect, otherwise no gap above 17.1 ms |
+| Stability | Neither app process restarted during the session; the system crash log had no entries |
+
+Times are physics time: they stop while a round is paused.
+
+**Reconnection, both verified with the same round continuing:**
+- **Mobile data cut on the POCO for 18.7 s during level 3.**
+  - Within 1 s the Redmi showed "other player disconnected" with the 30-second countdown.
+  - Both phones paused with the ball held in place.
+  - The POCO was back in the round within 11 s of the network returning. Its screen then
+    showed the next retry due about 3 s later; the exact moment of reconnection was not
+    recorded.
+  - The same round continued from the same ball position.
+- **Wi-Fi switched off on the Redmi for 10.2 s during level 1.**
+  - The app reconnected within 5 s after Wi-Fi returned, and the round continued.
+  - With Wi-Fi off, the phone could not close its connection, so the server noticed the drop only
+    through its 4-second heartbeat. Until then the other phone showed the X axis as "no control",
+    and the ball stayed still.
+
+The UI fixes that followed the earlier session (below) were seen working on the POCO while it
+was offline:
+- the status chip stayed readable;
+- the maze did not move when banners appeared;
+- the panel showed "no connection; control state unknown" instead of a stale "active" state.
+
+**Feedback and observations**
+- The tester found level 3 (*Kusursuz Uyum*) a bit too hard. Levels and physics were not changed.
+- On the POCO, with three-button navigation, the system navigation bar is light grey instead of
+  matching the dark theme. This is cosmetic.
+- Android 13 logs a warning that the predictive back callback is not enabled in the manifest. It
+  had no visible effect.
+
+### Earlier session: one phone and a bot
+
 A real-hardware session was run with **one** physical phone (Android 13, 60 Hz display) on the
 same Wi-Fi network as the server. The **second player was a scripted Node.js bot**, not a second
 phone.
@@ -423,9 +492,10 @@ This session found four issues, all followed up in a later phase:
 - **Three UI issues:** a truncated status chip, the maze shifting when a banner appeared, and a
   stale "active" control state while disconnected. These were fixed.
 
-The fixes are verified on the emulator and by tests, **but not yet re-tested on a physical
-phone**. An earlier session on the same phone, with the previous UI, measured 30.0 Hz input and
-59.7–59.9 fps.
+The fixes were verified on the emulator and by tests. The three UI fixes were later also seen on
+a physical phone in the two-phone session above. The heartbeat detection time was not measured
+on a physical phone. An earlier session on the same phone, with the previous UI, measured
+30.0 Hz input and 59.7–59.9 fps.
 
 ## Live deployment
 
@@ -458,7 +528,19 @@ The game server has been running on a Linux server since 16 December 2026:
   - With the emulator's network switched off during play, the app showed "no internet" and the
     round paused. When the network came back, the app resumed the same round.
   - Opening the multiplayer screen without internet shows a clear message and a retry button.
-- **Not yet done against the live server.** No physical phone has played on it.
+- **The production-signed APK** (1.0.0) was then installed on the emulator in place of the
+  debug-signed test build, which Android refused to update because the signatures differ. It
+  passed the same checks against the live server:
+  - automatic TLS connection;
+  - creating a room that the scripted client joined, and joining the scripted client's room by
+    code;
+  - as host and as guest, the server marked the app's input valid in 60 of 60 snapshots per
+    2-second window;
+  - with the network switched off for 7–8 seconds during play, the round paused and the app
+    resumed the same round. The quick follow-up reconnect when the emulator later moved from
+    mobile data to Wi-Fi also recovered.
+- **Two physical phones** then played each other on the live server with the production-signed
+  APK, one on mobile data and one on Wi-Fi (see [Physical device testing](#physical-device-testing)).
 
 ## Capacity test
 
@@ -503,12 +585,14 @@ backend network. The game server's own process was not instrumented.
 ## Status and limitations
 
 **Not done yet**
-- **Two physical phones playing each other.** All real-device testing so far used one phone and
-  a bot.
-- **A physical phone on the live server.** The live connection has been verified on the Android
-  emulator only.
-- **A production-signed APK.** The release build is signed with the debug key; there is no upload
-  key and no Play Store listing.
+- **A playtest by two separate people.** Two physical phones have played each other on the live
+  server, but one person held and tilted both.
+- **Physical phones with Android 7–12.** Real-device testing has covered Android 13 and 16 only.
+- **Installing the APK from a file.** The test phones were set up with `adb install`. The on-phone
+  flow has not been verified: allowing installs from an unknown source, and any Play Protect
+  prompt.
+- **A published release.** The production-signed APK (1.0.0) is ready, but it has not been
+  published: there is no GitHub Release and no Play Store listing.
 
 **Known limitations**
 - Android only; iOS is not configured.
@@ -538,7 +622,7 @@ backend network. The game server's own process was not instrumented.
 - There are only three levels and no progression.
 
 **Not yet verified on a real device**
-- Level 3, large system font sizes and other screen sizes.
+- Large system font sizes, and screen sizes other than those of the two test phones.
 - Android 7–11 launcher icons and splash screen, and themed (monochrome) icons.
 
 ## Documentation

@@ -418,7 +418,15 @@ kendisi ekliyordu; site kuralı ise o sırada `server:8080` idi. Takma ad artık
 `docker compose config` ile doğrulandı). Bu yüzden sunucu, arka uç yeniden başlatılmadan
 depodaki katmana geçirilebilir; site kuralı ise yalnızca `caddy reload` ile güncellenir.
 
-**Henüz yapılmadı:**
-- Mobil uygulama canlı sunucuya bağlanarak denenmedi.
-- Üretim anahtarıyla imzalı APK yok.
-- İki fiziksel telefonla test yapılmadı.
+Mobil uygulamanın canlı bağlantısı önce emülatörde doğrulandı: Aşama 8.5'te test
+derlemesiyle, Aşama 8.6'da üretim imzalı APK ile. Aşama 8.7'de (21 Aralık 2026) üretim
+imzalı APK iki fiziksel telefonda canlı sunucuda birbirine karşı oynandı. Telefonlardan biri
+mobil veriyle, diğeri Wi-Fi ile bağlıydı. İki ağda da oyun ortasında yeniden bağlanma aynı
+turla sürdü. Ayrıntılar kök README'nin "Physical device testing" bölümünde.
+
+**Henüz yapılmadı (Aşama 8.7 itibarıyla):**
+- İki ayrı kişiyle oynanabilirlik testi (Aşama 8.7'de iki telefonu tek kişi tuttu).
+- Android 7–12 fiziksel cihaz testi (gerçek cihazda yalnızca Android 13 ve 16 denendi).
+- Dosyadan APK kurulumu (bilinmeyen kaynak izni, Play Protect); test telefonlarına
+  `adb install` ile kuruldu.
+- Yayın: üretim imzalı APK (1.0.0) hazır, ama GitHub Release veya mağaza yayını yok.

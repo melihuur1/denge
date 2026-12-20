@@ -19,7 +19,13 @@ flutter pub get --enforce-lockfile
 flutter analyze
 flutter test                 # 404 test
 flutter run                  # debug; emülatörde yerel sunucu: ws://10.0.2.2:8080/ws
-flutter build apk --release  # canlı sunucuya bağlanır; şimdilik debug anahtarıyla imzalanır (yalnızca test)
+```
+
+Dağıtılacak APK (yalnızca üretim anahtarıyla imzalanır; ayrıntı:
+[docs/android-release-signing.md](docs/android-release-signing.md)):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tool\build_release_apk.ps1
 ```
 
 - Release derleme canlı sunucuya (`wss://denge.melihugur.com/ws`) kendiliğinden
@@ -95,7 +101,12 @@ kaydeder; her başlıkta ilgili aşama numarası yazar.
   - oyun sırasında ağ kesilince "İnternet bağlantısı yok" bandı ve aynı tura dönüş;
   - açılışta internet yokken anlaşılır mesaj.
 
-  Fiziksel telefonla canlı sunucu testi henüz yapılmadı.
+  Aşama 8.7'de üretim imzalı APK iki fiziksel telefonda canlı sunucuda birbirine karşı
+  denendi: POCO X8 Pro (Android 16, mobil veri) ve Redmi Note 12 (Android 13, Wi-Fi). Üç
+  bölüm, iki rol, kazanma/kaybetme ve iki ağda yeniden bağlanma doğrulandı. Ayrıntılar kök
+  README'nin "Physical device testing" bölümünde. İki telefonu tek kişi tuttu. İki ayrı
+  kişiyle oynanabilirlik testi, Android 7–12 fiziksel cihaz testi ve dosyadan APK kurulumu
+  henüz yapılmadı.
 - **Bilinen risk:** en düşük sürüm Android 7.0 (API 24), ancak canlı sunucunun Let's Encrypt
   zinciri ISRG Root X1'e dayanır; Android bu kökü 7.1.1'den itibaren içerir. Android 7.0'da
   güvenli bağlantı sertifika hatasıyla kurulamayabilir. Bu durum test edilmedi; doğrulama
@@ -119,9 +130,9 @@ kaydeder; her başlıkta ilgili aşama numarası yazar.
 - **Geliştirici araçları:** ana menüde release derlemede gizli, debug/profile'da
   görünür (`kShowDeveloperTools`). Release'te gerekirse
   `--dart-define=DENGE_DEV_TOOLS=true`.
-- **İmzalama:** release derleme şimdilik debug anahtarıyla imzalanır
-  (`build.gradle.kts`). Yayın için yükleme anahtarı, `key.properties` ve release
-  `signingConfig` gerekir; anahtar dosyaları `android/.gitignore` ile dışlanır.
+- **İmzalama:** Aşama 8.6'dan beri release derleme yalnızca Denge üretim
+  anahtarıyla imzalanır; debug anahtarına geri düşme yoktur
+  ([docs/android-release-signing.md](docs/android-release-signing.md)).
 
 ## Görsel kimlik ve ana menü (Aşama 4.0)
 

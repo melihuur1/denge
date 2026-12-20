@@ -1,0 +1,6 @@
+# Denge Android üretim imza sertifikası: SHA-256 parmak izi (herkese açık bilgi).
+# Konu: CN=Denge, O=melihuur1 | RSA 4096 | geçerlilik 2026-12-18 -> 2054-05-05
+# app/build.gradle.kts (verifyReleaseSigning) ve tool/build_release_apk.ps1 bu
+# değerden farklı bir sertifikayla imzalanmış release APK'yı reddeder.
+# Ayrıntı: mobile/docs/android-release-signing.md
+B5:98:13:10:21:59:49:A0:6D:E3:69:5C:D7:CA:74:9E:4A:1B:62:4B:4B:52:BB:86:64:E7:75:C8:D4:48:B6:1E

@@ -1,0 +1,11 @@
+# Denge üretim imzası — yalnızca GİZLİ OLMAYAN ayarlar (Aşama 8.6).
+#
+# Bu dosyayı aynı klasörde key.properties adıyla kopyalayıp yolu düzeltin.
+# key.properties Git'e girmez (.gitignore). Parola BURAYA YAZILMAZ:
+# mobile/tool/build_release_apk.ps1 derleme sırasında gizli girişle sorar;
+# storePassword/keyPassword satırı bulunursa release derlemesi reddedilir.
+#
+# Windows yollarında ters bölü (\) yerine düz bölü (/) kullanın.
+# Ayrıntı: mobile/docs/android-release-signing.md
+storeFile=C:/Users/<kullanici>/.denge-signing/denge-release.p12
+keyAlias=denge
